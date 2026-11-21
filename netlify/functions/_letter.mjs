@@ -234,7 +234,7 @@ export async function sponsorLetterSettings() {
 }
 export const listYears = (ys) => { const y = [...new Set(ys)].sort(); return y.length < 2 ? y.join('') : y.length === 2 ? `${y[0]} and ${y[1]}` : `${y.slice(0, -1).join(', ')}, and ${y[y.length - 1]}`; };
 const COUNTS = ['Committed', 'Invoiced', 'Partially Paid', 'Paid in Full'];
-export const sponsorYears = (spons) => spons.filter((s) => COUNTS.includes(s.status) && s.year < DINNER_YEAR).map((s) => s.year);
+export const sponsorYears = (spons, thisYear = DINNER_YEAR) => spons.filter((s) => COUNTS.includes(s.status) && s.year < thisYear).map((s) => s.year);
 
 function greeting(c) {
   const biz = ['business', 'church', 'foundation'].includes(c.kind) && c.org;

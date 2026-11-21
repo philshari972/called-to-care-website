@@ -4,7 +4,7 @@
 //   POST { action: 'sample' }             -> a sample letter using the current updates (Donations: view)
 //   POST { action: 'sponsors', contact_ids, text?, skip_no_address?, sample? }
 //                                          -> sponsor thank-you letters, one page each, in one PDF (Sponsors & Guests: view)
-import { db, json, fail, staffLevel } from './_lib.mjs';
+import { db, json, fail, staffLevel, dinnerYear } from './_lib.mjs';
 import { makeLetterFor, emailLetter, buildLetterPdf, letterSettings, resolveUpdates, buildSponsorLetters, sponsorLetterSettings, sponsorYears, letterValues, addressLines } from './_letter.mjs';
 
 const pdfResponse = (buf, name) => new Response(buf, { status: 200, headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${name}"`, 'cache-control': 'no-store' } });
@@ -66,9 +66,10 @@ async function sponsorLetters(req, b) {
         const [cs, ss] = await Promise.all([db(`contacts?id=in.(${part})&select=*`), db(`sponsorships?contact_id=in.(${part})&select=contact_id,year,status`)]);
         contacts.push(...cs); spons.push(...ss);
       }
+      const thisYear = await dinnerYear();
       letters = contacts.sort((x, y) => sortName(x).localeCompare(sortName(y)))
         .filter((c) => !b.skip_no_address || addressLines(c).hasAddress)
-        .map((c) => ({ contact: c, years: sponsorYears(spons.filter((x) => x.contact_id === c.id)) }));
+        .map((c) => ({ contact: c, years: sponsorYears(spons.filter((x) => x.contact_id === c.id), thisYear) }));
       if (!letters.length) return fail('None of these sponsors has a mailing address yet.');
     }
     const pdf = buildSponsorLetters({ letters, text, signer, values, sample: !!b.sample });

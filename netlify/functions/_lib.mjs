@@ -3,7 +3,24 @@
 export const env = (k, d = '') => (globalThis.Netlify?.env?.get?.(k) ?? process.env[k] ?? d);
 
 export const SITE_URL = () => env('SITE_URL', 'https://wearecalledtocare.com').replace(/\/$/, '');
-export const DINNER_YEAR = 2027;
+export const DINNER_YEAR = 2027;   // only a fallback: the year really comes from the Events list (see dinnerYear below)
+
+// Which Charity Dinner the website is selling: the next upcoming event of type "dinner" in the admin's Events list.
+// After a dinner is over it stays on that year until the next dinner is added. Checked at most once a minute.
+let _dy = { at: 0, y: 0 };
+const centralYear = (iso) => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', year: 'numeric' }).format(new Date(iso)));
+export async function dinnerYear() {
+  if (_dy.y && Date.now() - _dy.at < 60000) return _dy.y;
+  let y = DINNER_YEAR;
+  try {
+    const now = new Date().toISOString();
+    let [ev] = await db(`events?kind=eq.dinner&starts_at=gt.${now}&select=starts_at&order=starts_at.asc&limit=1`);
+    if (!ev) [ev] = await db('events?kind=eq.dinner&select=starts_at&order=starts_at.desc&limit=1');
+    if (ev && ev.starts_at) y = Math.max(DINNER_YEAR, centralYear(ev.starts_at));
+  } catch (e) { console.error('dinnerYear', e.message); return _dy.y || DINNER_YEAR; }
+  _dy = { at: Date.now(), y }; return y;
+}
+export const _resetDinnerYear = () => { _dy = { at: 0, y: 0 }; };
 
 // ---------- prices live on the server so nobody can change them in the browser ----------
 // What each level costs and what the sponsor gets. "perks" is the same list shown on the Charity Dinner page;
@@ -171,10 +188,11 @@ export async function finalizePayment(payment, { method } = {}) {
   const receipt = payment.receipt_no || (await rpc('next_receipt'));
   await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { status: 'succeeded', paid_at: new Date().toISOString(), receipt_no: receipt, ...(method ? { method } : {}) } });
 
+  const DY = Number((String(payment.description || '').match(/^(20\d\d) Charity Dinner/) || [])[1]) || (await dinnerYear());
   if (payment.purpose === 'sponsorship' && payment.contact_id) {
     const lv = SPONSOR_LEVELS[meta.item] || {};
     const made = await db('sponsorships', { method: 'POST', prefer: 'return=representation', body: {
-      contact_id: payment.contact_id, year: DINNER_YEAR, sponsor_name: meta.display_name || meta.name || '', level: lv.level || meta.item || '',
+      contact_id: payment.contact_id, year: DY, sponsor_name: meta.display_name || meta.name || '', level: lv.level || meta.item || '',
       amount: payment.amount, status: 'Paid in Full', received: payment.amount, method: method || payment.method || payment.provider,
       source: 'Website', program_name: meta.display_name || '', notes: meta.guests ? `Guest names: ${meta.guests}` : '' } });
     // Levels with dinner seats: keep the names typed at checkout, or email the sponsor a link to send them.
@@ -190,7 +208,7 @@ export async function finalizePayment(payment, { method } = {}) {
   }
   if ((payment.purpose === 'tickets' || payment.purpose === 'table') && payment.contact_id) {
     await db('attendance?on_conflict=contact_id,year', { method: 'POST', prefer: 'resolution=merge-duplicates', body: {
-      contact_id: payment.contact_id, year: DINNER_YEAR, present: false, ticket_type: payment.purpose === 'table' ? 'Table of 10' : 'Tickets',
+      contact_id: payment.contact_id, year: DY, present: false, ticket_type: payment.purpose === 'table' ? 'Table of 10' : 'Tickets',
       guests: Number(meta.qty || (payment.purpose === 'table' ? 10 : 1)), source: 'Website' } });
   }
   if (meta.basket_id) {   // a donor basket: mark it given on the Charity Dinner page
@@ -209,8 +227,8 @@ export async function finalizePayment(payment, { method } = {}) {
       heading: `Thank you, ${esc(c.first_name || 'friend')}.`,
       bodyHtml: p(meta.basket_id ? 'Thank you for giving an auction basket! Your gift fills the basket for the Charity Dinner auction, and every dollar raised goes to foster and adoptive families.'
                : payment.purpose === 'donation' ? 'Your gift goes straight to work for foster and adoptive families. We are so grateful you are in this with us.'
-               : payment.purpose === 'sponsorship' ? `Thank you for sponsoring the ${DINNER_YEAR} Charity Dinner &amp; Auction. Shari will be in touch about your signage and program listing.`
-               : `You're all set for the ${DINNER_YEAR} Charity Dinner &amp; Auction. We can't wait to see you.`)
+               : payment.purpose === 'sponsorship' ? `Thank you for sponsoring the ${DY} Charity Dinner &amp; Auction. Shari will be in touch about your signage and program listing.`
+               : `You're all set for the ${DY} Charity Dinner &amp; Auction. We can't wait to see you.`)
         + box([['For', esc(what)], ['Amount', money(payment.amount)], ['Date', new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })], ['Paid with', esc(method || payment.method || payment.provider)], ['Receipt #', esc(receipt)]])
         + `<p style="margin:0;font-size:12px;line-height:18px;color:${MUTED};">${esc(org.legal_name)} is a 501(c)(3) nonprofit, EIN ${esc(org.ein)}. ${goods} Please keep this receipt for your tax records.</p>`,
       reason: 'You are receiving this receipt because you made a payment to We Are Called to Care.',

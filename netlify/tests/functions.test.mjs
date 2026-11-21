@@ -19,6 +19,7 @@ function match(row, params) {
     if (op === 'neq' && String(cell) === val) return false;
     if (op === 'ilike' && String(cell ?? '').toLowerCase() !== val.toLowerCase()) return false;
     if (op === 'gte' && !(String(cell) >= val)) return false;
+    if (op === 'gt' && !(String(cell) > val)) return false;
     if (k === 'or') { if (!v.replace(/^\(|\)$/g, '').split(',').some((c) => { const [ck, ...cr] = c.split('.'); return match(row, [[ck, cr.join('.')]]); })) return false; continue; }
     if (op === 'is' && !(val === 'null' ? cell == null : String(cell) === val)) return false;
     if (op === 'lt' && !(cell != null && String(cell) < val)) return false;
@@ -40,7 +41,7 @@ function rest(url, init) {
     const t = { sent: mine.filter((x) => x.status === 'sent').length, failed: mine.filter((x) => x.status === 'failed').length, left: mine.filter((x) => ['queued', 'sending'].includes(x.status)).length };
     Object.assign(c, { sent: t.sent, failed: t.failed }); if (c.status === 'sending' && !t.left) c.status = 'sent'; return t; }
   const tbl = T[path]; if (!tbl) throw new Error('no table ' + path);
-  if (m === 'GET') { let rows = tbl.filter((r) => match(r, params)); const lim = u.searchParams.get('limit'); if (lim) rows = rows.slice(0, +lim); return rows; }
+  if (m === 'GET') { let rows = tbl.filter((r) => match(r, params)); const ord = u.searchParams.get('order'); if (ord && path === 'events') { const [col, dir] = ord.split('.'); rows = [...rows].sort((x, y) => String(x[col]).localeCompare(String(y[col])) * (dir === 'desc' ? -1 : 1)); } const lim = u.searchParams.get('limit'); if (lim) rows = rows.slice(0, +lim); return rows; }
   if (m === 'POST') {
     const rows = [].concat(body).map((r) => ({ id: uid(), status: r.status, created_at: new Date().toISOString(), ...(path === 'sponsorships' ? { guest_token: '99999999-9999-4999-8999-99999999999' + (seq % 10), guest_names: '' } : {}), ...r }));
     const oc = u.searchParams.get('on_conflict');
@@ -321,6 +322,20 @@ console.log('partner organizations');
   const lc = T.contacts.find((x) => x.email === 'mo@x.com'); const lp = T.payments.filter((x) => x.contact_id === lc.id).pop();
   ok(r.status === 200 && Number(lp.amount) === 37.5 && lp.designation === 'Lemonade stand' && lc.tags.includes('Stand with Kids Lemonade Stand') && lp.meta.display_name === 'Ava and Ben', 'a lemonade stand deposit is recorded as Lemonade stand, with who ran it, and the family joins that segment'); }
 console.log('weekly support night report');
+{ // The dinner year follows the Events list, not a fixed number in the code
+  const lib = await import('../functions/_lib.mjs'); const keepEv = [...T.events]; const yr = async () => { lib._resetDinnerYear(); return lib.dinnerYear(); };
+  const soon = (d) => new Date(Date.now() + d * 864e5).toISOString();
+  ok(await yr() === 2027, 'with no dinner on the calendar the year stays 2027');
+  T.events.push({ id: 'd27', kind: 'dinner', starts_at: soon(-30) });
+  T.events.push({ id: 'd28', kind: 'dinner', starts_at: '2028-03-11T23:00:00Z' }, { id: 'd29', kind: 'dinner', starts_at: '2029-03-10T23:00:00Z' });
+  ok(await yr() === 2028, 'the next upcoming dinner sets the year (not a later one, not a past one)');
+  r = await (await post(checkout, { kind: 'sponsorship', item: 'ruby', provider: 'stripe', contact: { first: 'Yr', last: 'Test', email: 'yr@x.com', street: '1 Main St', city: 'Plano', state: 'IL', zip: '60545' }, display_name: 'Yr Co' })).json();
+  const pay = T.payments[T.payments.length - 1];
+  ok(/^2028 Charity Dinner: Ruby Sponsor/.test(pay.description), 'a sponsorship bought on the website is for the next dinner');
+  T.events.splice(T.events.findIndex((e) => e.id === 'd28'), 1); T.events.splice(T.events.findIndex((e) => e.id === 'd29'), 1);
+  ok(await yr() === 2027, 'after a dinner is over, the year stays put until the next dinner is added');
+  T.payments.splice(T.payments.indexOf(pay), 1); T.events.length = 0; T.events.push(...keepEv); lib._resetDinnerYear();
+}
 { const rep = await import('../functions/support-report.mjs'); const keep = { ev: [...T.events], sub: [...T.submissions], set: [...T.settings] };
   const now = new Date('2026-11-25T13:00:00Z');   // Wednesday, 7 AM in Illinois
   const ev = { id: uid(), kind: 'support_night', title: 'Support Night', starts_at: '2026-12-04T00:30:00Z', location: 'Called to Care, Plano' };   // Thursday Dec 3, 6:30 PM

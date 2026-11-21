@@ -1077,7 +1077,7 @@ function contactDrawer(id,from){const c=cById(id);const edit=from==='emaillist'?
    ${edit?`<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="cf-tagadd" list="cf-taglist" class="cf-tagin" placeholder="Add to a segment: pick one or type a new name" aria-label="Add to a segment" autocomplete="off"><button class="btn" type="button" id="cf-tagbtn">Add</button></div><datalist id="cf-taglist">${[...new Set([...CONTACTS.values()].flatMap(x=>x.tags))].sort((a,b)=>a.localeCompare(b)).map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`:''}</div>
   ${edit?`<label class="field" for="cf-notes">Notes<textarea id="cf-notes" rows="3">${esc(c.notes||'')}</textarea></label>`:(c.notes?`<dl class="fields"><dt>Notes</dt><dd>${esc(c.notes)}</dd></dl>`:'')}
   ${hist?`<div style="display:grid;gap:8px"><span class="label" style="color:var(--muted)">Charity dinner history</span><ul class="log">${hist}</ul></div>`:''}
-  ${PERMS.sponsors&&yearsSpon(c).length?`<div><button class="btn" type="button" data-sponletter="${c.id}">${ic('down')}Sponsor Thank-You Letter (PDF)</button></div>`:''}
+  ${PERMS.sponsors?`<div style="display:flex;gap:8px;flex-wrap:wrap">${PERMS.sponsors==='edit'?(sponOf(c,CUR)?`<button class="btn" type="button" data-sps="${sponOf(c,CUR).id}">Open ${CUR} Sponsorship</button>`:`<button class="btn primary" type="button" data-spnew="${c.id}">${ic('plus')}Add to ${CUR} Sponsorships</button>`):''}${yearsSpon(c).length?`<button class="btn" type="button" data-sponletter="${c.id}">${ic('down')}Sponsor Thank-You Letter (PDF)</button>`:''}</div>`:''}
   <p class="err" id="cf-err" role="alert"></p>
   ${edit?`<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button><button class="btn ghost" type="button" data-combine="${c.id}" style="margin-left:auto">Combine With Another Record</button></div>`:''}
  </form></div>`);
@@ -1088,13 +1088,16 @@ function contactDrawer(id,from){const c=cById(id);const edit=from==='emaillist'?
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();add()}});   // Enter adds the segment; it must not save the whole card
   box.addEventListener('click',e=>{const b=e.target.closest('[data-untag]');if(b){b.closest('.chip').remove();sync()}})}}
 const tagChip=(t,edit)=>`<span class="chip" data-tag="${esc(t)}">${esc(t)}${edit?`<button type="button" data-untag aria-label="Take out of ${esc(t)}" title="Take out of this segment">×</button>`:''}</span>`;
-function sponDrawer(id){const isNew=!id;const s=isNew?{id:'',cid:'',year:SP.year,level:'Diamond',amount:2500,status:'Committed',received:0,method:'',logo:false,receipt:false,thanks:false,notes:'',source:'Added by staff'}:DIN.spons.find(x=>x.id===id);
+function sponDrawer(id,forCid){const isNew=!id;const fc=isNew&&forCid?cById(forCid):null;const last=fc?DIN.spons.filter(x=>x.cid===fc.id&&LVAMT[x.level]).sort((a,b)=>b.year-a.year)[0]:null;
+ const s=isNew?{id:'',cid:'',year:fc?CUR:SP.year,level:last?last.level:'Diamond',amount:last?LVAMT[last.level]:2500,status:'Committed',received:0,method:'',logo:false,receipt:false,thanks:false,notes:'',source:'Added by staff'}:DIN.spons.find(x=>x.id===id);
  const edit=PERMS.sponsors==='edit';const c=s.cid?cById(s.cid):null;
  if(!edit){contactDrawer(c.id);return}
- layer(`<div class="drawer"><button class="scrim" data-close aria-label="Close"></button><form class="sheet" id="sponForm" data-sid="${s.id}" data-new="${isNew}" role="dialog" aria-modal="true" aria-label="Sponsorship" novalidate>
+ layer(`<div class="drawer"><button class="scrim" data-close aria-label="Close"></button><form class="sheet" id="sponForm" data-sid="${s.id}" data-new="${isNew}" data-year="${s.year}" data-cid="${fc?fc.id:''}" role="dialog" aria-modal="true" aria-label="Sponsorship" novalidate>
   <button class="x" type="button" data-close aria-label="Close">×</button>
-  <div><span class="label" style="color:var(--pink)">${s.year} Charity Dinner sponsorship</span><h2>${isNew?'Add Sponsor':esc(s.name||c.name)}</h2>${!isNew?`<p class="note">${s.source==='Website'?'Came in through the website checkout':esc(s.source)} · <a href="#" data-spc="${c.id}">Open contact</a></p>`:''}</div>
-  ${isNew?`<label class="field" for="sf-who">Sponsor<input id="sf-who" list="sf-list" placeholder="Start typing a business or family name" autocomplete="off"><datalist id="sf-list">${[...CONTACTS.values()].map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist></label>
+  <div><span class="label" style="color:var(--pink)">${s.year} Charity Dinner sponsorship</span><h2>${fc?'Add to '+s.year+' Sponsorships':isNew?'Add Sponsor':esc(s.name||c.name)}</h2>${!isNew?`<p class="note">${s.source==='Website'?'Came in through the website checkout':esc(s.source)} · <a href="#" data-spc="${c.id}">Open contact</a></p>`:''}</div>
+  ${fc?`<label class="field" for="sf-who">Sponsor Name (how this sponsorship is listed)<input id="sf-who" value="${esc(fc.name)}" autocomplete="off"></label>
+   <p class="note" style="margin-top:-8px">Tied to ${esc(fc.name)}${fc.email?' · '+esc(fc.email):''}${[fc.street,fc.city].filter(Boolean).length?' · '+esc([fc.street,fc.city].filter(Boolean).join(', ')):''}. Their contact details are already on file.</p>`
+  :isNew?`<label class="field" for="sf-who">Sponsor<input id="sf-who" list="sf-list" placeholder="Start typing a business or family name" autocomplete="off"><datalist id="sf-list">${[...CONTACTS.values()].map(x=>`<option value="${esc(x.name)}">`).join('')}</datalist></label>
    <p class="note" style="margin-top:-8px">Not in the list? Type a new name and fill in their details below.</p>
    <div class="formgrid" id="sf-newbox"><label class="field" for="sf-first">Contact First Name<input id="sf-first"></label><label class="field" for="sf-last">Contact Last Name<input id="sf-last"></label><label class="field" for="sf-email">Email<input id="sf-email" type="email"></label><label class="field" for="sf-phone">Phone<input id="sf-phone" type="tel"></label><label class="field full" for="sf-street">Street Address<input id="sf-street"></label><label class="field" for="sf-city">City<input id="sf-city"></label><label class="field" for="sf-zip">ZIP<input id="sf-zip"></label></div>`:''}
   ${!isNew?`<label class="field" for="sf-name">Sponsor Name (how this sponsorship is listed)<input id="sf-name" value="${esc(s.name||c.name)}"></label>
@@ -1252,6 +1255,7 @@ document.addEventListener('click',e=>{if(VIEW!=='sponsors')return;
  const f=e.target.closest('[data-spf]');if(f){SP[f.dataset.spf]=f.dataset.v;render();return}
  const s=e.target.closest('[data-sps]');if(s){sponDrawer(s.dataset.sps);return}
  const c=e.target.closest('[data-spc]');if(c){e.preventDefault();contactDrawer(c.dataset.spc);return}
+ const nw=e.target.closest('[data-spnew]');if(nw){sponDrawer(null,nw.dataset.spnew);return}
  const a=e.target.closest('[data-sp]');if(a){if(a.dataset.sp==='add')sponDrawer(null);if(a.dataset.sp==='export')exportList();if(a.dataset.sp==='dupes')dupesDrawer();if(a.dataset.sp==='combine')combineDrawer();if(a.dataset.sp==='letters')sponLettersDrawer();}});
 document.addEventListener('change',e=>{if(VIEW!=='sponsors')return;const id=e.target.id;
  if(e.target.dataset.spsel!==undefined){e.target.checked?SPSEL.add(e.target.dataset.spsel):SPSEL.delete(e.target.dataset.spsel);render();return}
@@ -1265,7 +1269,7 @@ document.addEventListener('change',e=>{if(VIEW!=='sponsors')return;const id=e.ta
  if(id==='sf-kguests'){e.target.dataset.off=e.target.checked?'':'1'}
  if(id==='sf-status'&&e.target.value==='Paid in Full'){const r=$('#sf-received');if(!r.value)r.value=$('#sf-amount').value}});
 document.addEventListener('input',e=>{if(e.target.id==='spq'){SP.q=e.target.value;const p=e.target.selectionStart;render();const qq=$('#spq');qq.focus();qq.setSelectionRange(p,p)}
- if(e.target.id==='sf-who'){const m=[...CONTACTS.values()].find(x=>x.name.toLowerCase()===e.target.value.trim().toLowerCase());$('#sf-newbox').hidden=!!m}});
+ if(e.target.id==='sf-who'&&$('#sf-newbox')){const m=[...CONTACTS.values()].find(x=>x.name.toLowerCase()===e.target.value.trim().toLowerCase());$('#sf-newbox').hidden=!!m}});
 const busy=(fm,on)=>{const b=fm.querySelector('[type=submit]');if(b){b.disabled=on;if(on){b.dataset.t=b.textContent;b.textContent='Saving…'}else if(b.dataset.t)b.textContent=b.dataset.t}};
 document.addEventListener('submit',async e=>{const fm=e.target;
  if(fm.id==='contactForm'){e.preventDefault();const c=cById(fm.dataset.cid);const v=k=>{const el=$('#cf-'+k);return el?el.value.trim():undefined};
@@ -1278,17 +1282,17 @@ document.addEventListener('submit',async e=>{const fm=e.target;
  if(fm.id==='sponForm'){e.preventDefault();const num=v=>Number(String(v).replace(/[^0-9.]/g,''))||0;const err=$('#sf-err');
   let cid=null,sname='';
   if(fm.dataset.new==='true'){const who=$('#sf-who').value.trim();if(!who){err.textContent='Enter the sponsor name.';return}
-   let c=[...CONTACTS.values()].find(x=>x.name.toLowerCase()===who.toLowerCase());
+   const yr=+fm.dataset.year||SP.year;let c=fm.dataset.cid?CONTACTS.get(fm.dataset.cid):[...CONTACTS.values()].find(x=>x.name.toLowerCase()===who.toLowerCase());
    if(!c){const g=k=>$('#sf-'+k).value.trim();if(!g('first')||!g('email')){err.textContent='For a new sponsor, add at least a contact first name and email.';return}
     const family=/,|family/i.test(who);
     busy(fm,true);const r=await SB.from('contacts').insert({email:g('email').toLowerCase(),first_name:g('first'),last_name:g('last'),org:family?'':who,kind:family?'person':/church/i.test(who)?'church':'business',salutation:g('first'),phone:g('phone'),street:g('street'),city:g('city'),zip:g('zip'),state:'IL',tags:['Dinner Sponsor'],source:'Admin: added sponsor'}).select().single();busy(fm,false);
     if(r.error){err.textContent=r.error.message.includes('contacts_email_uq')?'That email already belongs to a contact. Type their name to pick them instead.':r.error.message;return}
     c=mapContact(r.data);CONTACTS.set(c.id,c)}
-   if(DIN.spons.some(x=>x.cid===c.id&&x.year===SP.year)){err.textContent=`${c.name} already has a ${SP.year} sponsorship. Open it from the list instead.`;return}
+   if(DIN.spons.some(x=>x.cid===c.id&&x.year===yr)){err.textContent=`${c.name} already has a ${yr} sponsorship. Open it from the list instead.`;return}
    cid=c.id;sname=who}
   const row={level:$('#sf-level').value,amount:num($('#sf-amount').value),status:$('#sf-status').value,method:$('#sf-method').value,received:num($('#sf-received').value),notes:$('#sf-notes').value.trim(),logo_received:$('#sf-logo').checked,receipt_sent:$('#sf-receipt').checked,thanks_sent:$('#sf-thanks').checked};
   if(fm.dataset.new!=='true'){const nm=$('#sf-name').value.trim();if(!nm){err.textContent='Enter the sponsor name.';return}row.sponsor_name=nm}
-  busy(fm,true);const r=fm.dataset.new==='true'?await SB.from('sponsorships').insert({...row,contact_id:cid,year:SP.year,sponsor_name:sname,source:'Added by staff'}).select().single():await SB.from('sponsorships').update(row).eq('id',fm.dataset.sid).select().single();busy(fm,false);
+  busy(fm,true);const r=fm.dataset.new==='true'?await SB.from('sponsorships').insert({...row,contact_id:cid,year:+fm.dataset.year||SP.year,sponsor_name:sname,source:'Added by staff'}).select().single():await SB.from('sponsorships').update(row).eq('id',fm.dataset.sid).select().single();busy(fm,false);
   if(r.error){err.textContent=r.error.message;return}
   const gEl=$('#sf-guests');if(gEl&&fm.dataset.new!=='true'){const was=(DIN.spons.find(x=>x.id===fm.dataset.sid)||{}).guests||'';const now=gEl.value.split('\n').map(x=>x.trim()).filter(Boolean).join('\n');
    if(now!==was){const g=await SB.from('sponsorships').update({guest_names:now,guests_at:new Date().toISOString()}).eq('id',fm.dataset.sid);if(g.error){err.textContent=/guest_names|column/i.test(g.error.message)?'Run sponsor-guests.sql in Supabase to save guest names.':g.error.message;return}}}

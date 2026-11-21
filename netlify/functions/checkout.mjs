@@ -6,7 +6,7 @@
 // Prices are decided here on the server, never by the browser.
 import { ticketsOpen, claimsOpen, longDate, CHECK_ADDRESS, sendEmail, emailShell, p, box, alertStaff, money as fmtMoney, esc, SITE_URL } from './_lib.mjs';
 import { db, setting, upsertContact, finalizePayment, json, fail, clean, isEmail, looksLikeBot, env, money,
-  SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, DINNER_YEAR } from './_lib.mjs';
+  SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, dinnerYear } from './_lib.mjs';
 
 const STRIPE_VERSION = '2024-06-20';
 const form = (obj, prefix = '') => Object.entries(obj).flatMap(([k, v]) => {
@@ -36,6 +36,7 @@ export async function paypal(path, body) {
 
 // What is being bought, and for how much.
 async function price(b) {
+  const DY = await dinnerYear();
   if (b.kind === 'donation') {
     const amount = Math.round(Number(b.amount) * 100) / 100;
     if (!(amount >= 5 && amount <= 50000)) throw new Error('Please choose a gift between $5 and $50,000.');
@@ -57,16 +58,16 @@ async function price(b) {
   if (b.kind === 'sponsorship') {
     const lv = SPONSOR_LEVELS[b.item]; if (!lv) throw new Error('Unknown sponsorship level.');
     if (lv.limit) {
-      const taken = await db(`sponsorships?year=eq.${DINNER_YEAR}&level=eq.${encodeURIComponent(lv.level)}&status=neq.Declined&select=id`);
+      const taken = await db(`sponsorships?year=eq.${DY}&level=eq.${encodeURIComponent(lv.level)}&status=neq.Declined&select=id`);
       if (taken.length >= lv.limit) throw new Error(`Sorry, the ${lv.name} spot is already taken. Please choose another level.`);
     }
-    return { purpose: 'sponsorship', amount: lv.price, description: `${DINNER_YEAR} Charity Dinner: ${lv.name}`, tags: [`Sponsor ${DINNER_YEAR}`, 'Charity Dinner Sponsor'] };
+    return { purpose: 'sponsorship', amount: lv.price, description: `${DY} Charity Dinner: ${lv.name}`, tags: [`Sponsor ${DY}`, 'Charity Dinner Sponsor'] };
   }
   if (b.kind === 'tickets' || b.kind === 'table') {
     if (!(await ticketsOpen())) throw new Error('Dinner tickets go on sale December 15 at noon.');
-    if (b.kind === 'table') return { purpose: 'table', amount: TABLE_PRICE, description: `${DINNER_YEAR} Charity Dinner: Table of 10`, qty: 10, tags: [`Dinner Guest ${DINNER_YEAR}`] };
+    if (b.kind === 'table') return { purpose: 'table', amount: TABLE_PRICE, description: `${DY} Charity Dinner: Table of 10`, qty: 10, tags: [`Dinner Guest ${DY}`] };
     const qty = Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
-    return { purpose: 'tickets', amount: qty * TICKET_PRICE, description: `${DINNER_YEAR} Charity Dinner: ${qty} ticket${qty > 1 ? 's' : ''}`, qty, tags: [`Dinner Guest ${DINNER_YEAR}`] };
+    return { purpose: 'tickets', amount: qty * TICKET_PRICE, description: `${DY} Charity Dinner: ${qty} ticket${qty > 1 ? 's' : ''}`, qty, tags: [`Dinner Guest ${DY}`] };
   }
   throw new Error('Unknown purchase.');
 }
@@ -157,6 +158,7 @@ export default async (req) => {
 
 // Sponsor now, pay by check: reserve the sponsorship, email mailing instructions, alert staff.
 async function pledge(b) {
+  const DY = await dinnerYear();
   if (b.kind !== 'sponsorship') return fail('Checks are for sponsorships. Please pay online.');
   const c = b.contact || {}; const email = clean(c.email, 200).toLowerCase();
   if (!clean(c.first) || !clean(c.last) || !isEmail(email)) return fail('Please enter your first name, last name, and a valid email.');
@@ -165,17 +167,17 @@ async function pledge(b) {
   try {
     const lv = SPONSOR_LEVELS[b.item]; const display = clean(b.display_name, 120) || `${clean(c.first)} ${clean(c.last)}`;
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, tags: item.tags, source: 'Website checkout' });
-    const dupe = await db(`sponsorships?contact_id=eq.${contactId}&year=eq.${DINNER_YEAR}&status=neq.Declined&select=id`);
-    if (dupe.length) return fail(`You already have a ${DINNER_YEAR} sponsorship with us. Questions? Email donations@wearecalledtocare.com.`);
-    await db('sponsorships', { method: 'POST', body: { contact_id: contactId, year: DINNER_YEAR, sponsor_name: display, level: lv.level, amount: item.amount, status: 'Committed',
+    const dupe = await db(`sponsorships?contact_id=eq.${contactId}&year=eq.${DY}&status=neq.Declined&select=id`);
+    if (dupe.length) return fail(`You already have a ${DY} sponsorship with us. Questions? Email donations@wearecalledtocare.com.`);
+    await db('sponsorships', { method: 'POST', body: { contact_id: contactId, year: DY, sponsor_name: display, level: lv.level, amount: item.amount, status: 'Committed',
       received: 0, method: 'Check', source: 'Website (check)', program_name: display, notes: clean(b.guests, 1000) ? `Guest names: ${clean(b.guests, 1000)}` : '' } });
     const addr = CHECK_ADDRESS.map(esc).join('<br>');
     const html = emailShell({ preheader: `Your ${lv.name} is reserved. Here's where to mail your check.`, heading: `Thank you, ${esc(clean(c.first))}!`,
-      bodyHtml: p(`Your <b>${esc(lv.name)}</b> for the ${DINNER_YEAR} Charity Dinner &amp; Auction is reserved. We're so grateful to have <b>${esc(display)}</b> with us.`)
+      bodyHtml: p(`Your <b>${esc(lv.name)}</b> for the ${DY} Charity Dinner &amp; Auction is reserved. We're so grateful to have <b>${esc(display)}</b> with us.`)
         + box([['Sponsorship', esc(lv.name)], ['Amount', fmtMoney(item.amount)], ['Pay by', 'Check']])
         + p(`<b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:`)
         + `<div style="margin:0 0 16px;padding:16px 20px;border-left:4px solid #E2197A;background:#FBF8F4;font-size:16px;line-height:24px;">${addr}</div>`
-        + p(`Write "${DINNER_YEAR} Dinner Sponsor" in the memo. We'll email your tax receipt when it arrives. Please send your logo (for signage and the program) to donations@wearecalledtocare.com.`),
+        + p(`Write "${DY} Dinner Sponsor" in the memo. We'll email your tax receipt when it arrives. Please send your logo (for signage and the program) to donations@wearecalledtocare.com.`),
       reason: "You're receiving this because you became a Charity Dinner sponsor on wearecalledtocare.com." });
     await sendEmail({ to: email, subject: `Your ${lv.name} is reserved: mailing your check`, html, template: 'sponsor-check', contactId });
     await alertStaff(`New sponsor (paying by check): ${display}`, [`${lv.name} · ${fmtMoney(item.amount)} · check is coming by mail.`, `Contact: ${clean(c.first)} ${clean(c.last)} · ${email} · ${clean(c.phone)}`], `${SITE_URL()}/admin/#sponsors`);
@@ -185,6 +187,7 @@ async function pledge(b) {
 
 // Claim a donor basket: the donor fills it themselves and brings it in by the deadline. No payment.
 async function claimBasket(b) {
+  const DY = await dinnerYear();
   if (b.kind !== 'basket' || !/^[0-9a-f-]{36}$/.test(String(b.item || ''))) return fail('Unknown basket.');
   const c = b.contact || {}; const email = clean(c.email, 200).toLowerCase();
   if (!clean(c.first) || !clean(c.last) || !isEmail(email)) return fail('Please enter your first name, last name, and a valid email.');
@@ -203,7 +206,7 @@ async function claimBasket(b) {
     const due = longDate(cl.deadline);
     const lines = String(bk.description || '').split(/\n+/).map((x) => x.trim()).filter(Boolean);
     const html = emailShell({ preheader: `You claimed the ${bk.title} basket. Please bring it in filled by ${due}.`, heading: `Thank you, ${esc(clean(c.first))}!`,
-      bodyHtml: p(`You claimed the <b>${esc(bk.title)}</b> basket for the ${DINNER_YEAR} Charity Dinner &amp; Auction. We're holding it for you, so no one else can take it.`)
+      bodyHtml: p(`You claimed the <b>${esc(bk.title)}</b> basket for the ${DY} Charity Dinner &amp; Auction. We're holding it for you, so no one else can take it.`)
         + box([['Basket', esc(bk.title)], ['Fill it by', esc(due)], ...(display ? [['Name on the basket', esc(display)]] : [])])
         + (lines.length ? p('<b>What goes inside:</b>') + `<ul style="margin:0 0 16px;padding-left:20px;">${lines.map((l) => `<li style="margin:0 0 4px;">${esc(l)}</li>`).join('')}</ul>` : '')
         + p(`<b>Please bring or send the filled basket by ${esc(due)}.</b> ${esc(cl.dropoff || "We'll email you where to drop it off.")}`)
