@@ -429,6 +429,7 @@ section{padding-block:96px}
 .step h3{font-family:var(--serif);font-size:1.9rem;line-height:1.05;color:var(--navy)}
 .step p{color:var(--muted)}
 .step .pill{align-self:flex-start;margin-top:auto}
+.step form{margin-top:auto}.step form[hidden]{display:none}.step form .pill{justify-self:start;margin-top:4px}.step .ok{background:var(--sky-pale);border-radius:18px;text-align:left;margin-top:auto}
 @media (max-width:900px){.steps{grid-template-columns:1fr}}
 
 /* page heads */
@@ -872,7 +873,13 @@ html.tickets-on .tix-off{display:none!important}
     </div>
     <div class="wrap steps">
       <div class="step"><h3>Request a care package</h3><p>For placements in the last week or less. Tell us about your new arrival and we'll take it from there.</p><a class="pill p-hot" href="#placement-request">Request</a></div>
-      <div class="step"><h3>Join the foster parent email</h3><p>Trainings, events, and resources sent just to foster and adoptive families.</p><a class="pill p-navy" href="https://view.flodesk.com/pages/6104c8d91ab913927d9160b0" target="_blank" rel="noopener">Join</a></div>
+      <div class="step"><h3>Join the foster parent email</h3><p>Trainings, events, and resources sent just to foster and adoptive families.</p><button class="pill p-navy" type="button" id="fpJoinBtn" aria-expanded="false" aria-controls="fpJoin">Join</button>
+        <form class="js-form" id="fpJoin" hidden data-done="You're on the foster parent email list. Watch your inbox for a welcome note.">
+          <input type="hidden" name="segment" value="Foster Parents">
+          <label class="f" for="fp-name">Name<input id="fp-name" name="name" autocomplete="name" required></label>
+          <label class="f" for="fp-email">Email<input id="fp-email" name="email" type="email" autocomplete="email" required></label>
+          <button class="pill p-navy" type="submit">Join the List</button>
+        </form></div>
       <div class="step"><h3>Come to support night</h3><p>Meet moms who understand, the first Thursday of every month, with childcare on site.</p><a class="pill p-pink" href="#foster-parents" data-anchor="supportnight">Details</a></div>
     </div>
   </section>
@@ -1936,6 +1943,10 @@ html.tickets-on .tix-off{display:none!important}
     return first;}
   function radioReq(f,names){let first=null;names.forEach(n=>{const g=f.querySelector(`[data-group=${n}]`);if(g&&![...g.querySelectorAll('input')].some(b=>b.checked)){markQ(g,'Please choose one.');first=first||g.querySelector('input')}});return first;}
   function showFirst(first,errEl){errEl.textContent='Some answers need attention. They are marked in pink.';first.scrollIntoView({block:'center'});if(first.focus)first.focus({preventScroll:true});}
+
+  // "Join the foster parent email": the button opens a short form right in the card
+  (function(){const b=document.getElementById('fpJoinBtn'),f=document.getElementById('fpJoin');if(!b||!f)return;
+    b.addEventListener('click',()=>{f.hidden=false;b.hidden=true;b.setAttribute('aria-expanded','true');document.getElementById('fp-name').focus();});})();
 
   // Email signup + contact form
   document.querySelectorAll('.js-form').forEach(f=>f.addEventListener('submit',async e=>{

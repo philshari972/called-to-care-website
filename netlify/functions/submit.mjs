@@ -7,6 +7,7 @@ import { setting, db, upsertContact, sendEmail, alertStaff, emailShell, p, btn, 
 
 // Extra people who get the staff alert for one kind of form (on top of the main staff alert list). Editable in admin Settings.
 const EXTRA_ALERTS = { camp: ['camp_alert_email', ['wendy@wearecalledtocare.com']], placements: ['placement_alert_email', ['jen@wearecalledtocare.com']] };
+const LIST_SEGMENTS = ['Foster Parents'];
 const year = () => new Date().getFullYear();
 const cleanDeep = (v, depth = 0) => {
   if (depth > 4) return null;
@@ -91,9 +92,15 @@ const FORMS = {
   emaillist: {
     required: ['email'],
     contact: (d) => ({ first: d.first_name, last: d.last_name, email: d.email }),
-    tags: (d) => ['Newsletter', ...(d.segment ? [clean(d.segment, 40)] : [])],
-    confirm: (d) => ({ subject: "You're on the list!", heading: `Welcome${d.first_name ? ', ' + esc(d.first_name) : ''}!`,
-      body: p("Thanks for joining the Called to Care email list. You'll hear about events, needs, and stories from the families you help us serve.") + btn('Visit our website', SITE_URL()) }),
+    // The foster parent signup joins only the Foster Parents segment (not the general newsletter).
+    // Only segments named in LIST_SEGMENTS can be joined from the website, so nobody can invent new ones.
+    tags: (d) => (LIST_SEGMENTS.includes(d.segment) ? [d.segment] : ['Newsletter']),
+    confirm: (d) => (d.segment === 'Foster Parents'
+      ? { subject: "You're on the foster parent email list", heading: `Welcome${d.first_name ? ', ' + esc(d.first_name) : ''}!`,
+        body: p("You're now on our foster parent email list. We'll send trainings, events like Support Night, and resources meant just for foster and adoptive families.")
+          + p('Had a new placement in the last week? Request a care package and we will take it from there.') + btn('Request a care package', `${SITE_URL()}/#placement-request`) }
+      : { subject: "You're on the list!", heading: `Welcome${d.first_name ? ', ' + esc(d.first_name) : ''}!`,
+        body: p("Thanks for joining the Called to Care email list. You'll hear about events, needs, and stories from the families you help us serve.") + btn('Visit our website', SITE_URL()) }),
     alert: null,
     section: 'emaillist',
   },

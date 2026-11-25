@@ -322,6 +322,15 @@ console.log('partner organizations');
   const lc = T.contacts.find((x) => x.email === 'mo@x.com'); const lp = T.payments.filter((x) => x.contact_id === lc.id).pop();
   ok(r.status === 200 && Number(lp.amount) === 37.5 && lp.designation === 'Lemonade stand' && lc.tags.includes('Stand with Kids Lemonade Stand') && lp.meta.display_name === 'Ava and Ben', 'a lemonade stand deposit is recorded as Lemonade stand, with who ran it, and the family joins that segment'); }
 console.log('weekly support night report');
+{ // Foster parent email signup (replaces the Flodesk page)
+  const n0 = sent.length;
+  r = await (await post(submit, { form: 'emaillist', data: { first_name: 'Fay', last_name: 'Parent', email: 'fay@x.com', segment: 'Foster Parents' } })).json();
+  let c = T.contacts.find((x) => x.email === 'fay@x.com');
+  ok(r.ok && c && c.tags.includes('Foster Parents') && !c.tags.includes('Newsletter'), 'the foster parent signup joins the Foster Parents segment only');
+  ok(sent.slice(n0).some((e) => e.to[0] === 'fay@x.com' && /foster parent email list/.test(e.subject)), 'and sends a foster-parent welcome');
+  r = await (await post(submit, { form: 'emaillist', data: { first_name: 'Sly', email: 'sly@x.com', segment: 'Made Up Segment' } })).json();
+  c = T.contacts.find((x) => x.email === 'sly@x.com'); ok(r.ok && c.tags.includes('Newsletter') && !c.tags.includes('Made Up Segment'), 'a made-up segment name from the website is ignored');
+}
 { // The dinner year follows the Events list, not a fixed number in the code
   const lib = await import('../functions/_lib.mjs'); const keepEv = [...T.events]; const yr = async () => { lib._resetDinnerYear(); return lib.dinnerYear(); };
   const soon = (d) => new Date(Date.now() + d * 864e5).toISOString();

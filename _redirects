@@ -10,6 +10,9 @@ https://dashboard.wearecalledtocare.com/  https://dashboard.wearecalledtocare.co
 /sponsor-guests  /.netlify/functions/sponsor-guests  200
 # The unsubscribe link at the bottom of list emails
 /unsubscribe  /.netlify/functions/unsubscribe  200
+# Short links to outside forms (302 = can be pointed somewhere else later)
+/christmas2026  https://forms.gle/eQPhyoH7gATSRgSR9  302
+/Christmas2026  https://forms.gle/eQPhyoH7gATSRgSR9  302
 # Old Amazon wish list address
 /amazon  https://www.amazon.com/hz/wishlist/ls/38RK52RW3Q2M9  301
 # keep project files private (only the website is public)
