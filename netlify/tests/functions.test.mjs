@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -31,7 +31,8 @@ function rest(url, init) {
   const u = new URL(url); const path = u.pathname.replace('/rest/v1/', ''); const params = [...u.searchParams];
   const body = init.body ? JSON.parse(init.body) : null; const m = init.method || 'GET';
   if (path === 'rpc/next_receipt') return `C2C-2027-0${seq++}`;
-  if (path === 'rpc/level_for') return init.headers.authorization === 'Bearer staff-jwt' ? 3 : 0;
+  if (path === 'rpc/level_for') return init.headers.authorization === 'Bearer staff-jwt' ? 3 : init.headers.authorization === 'Bearer viewer-jwt' ? 1 : 0;
+  if (path === 'rpc/me') return { name: 'Mattie Patrick', email: 'mattie@x.com' };
   if (path === 'rpc/email_start') { const c = T.email_campaigns.find((x) => x.id === body.p_campaign); if (c.status !== 'draft') return c.total;
     const aud = T.contacts.filter((p) => p.email && p.email_ok !== false && !p.do_not_email && (c.audience.mode === 'all' || (p.tags || []).some((t) => c.audience.tags.includes(t))));
     aud.forEach((p) => T.email_sends.push({ campaign_id: c.id, contact_id: p.id, email: p.email, status: 'queued' })); c.total = aud.length; if (aud.length) c.status = 'sending'; return aud.length; }
@@ -55,7 +56,7 @@ function rest(url, init) {
   if (m === 'DELETE') { const hit = tbl.filter((r) => match(r, params)); hit.forEach((r) => tbl.splice(tbl.indexOf(r), 1)); return null; }
   if (m === 'PATCH') { const hit = tbl.filter((r) => match(r, params)); hit.forEach((r) => Object.assign(r, body)); return init.headers.prefer?.includes('representation') ? hit : null; }
 }
-const sent = []; const stripeCalls = []; const stored = []; const batches = []; let resendMode = '';
+const texts = []; const sent = []; const stripeCalls = []; const stored = []; const batches = []; let resendMode = '';
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); const ok = (o, s = 200) => new Response(o == null ? '' : JSON.stringify(o), { status: s });
   if (url.startsWith('https://db.test/rest/v1/')) { try { return ok(rest(url, init)); } catch (e) { return ok({ message: e.message }, 409); } }
@@ -65,6 +66,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (list.some((e) => e.to[0] === 'reject@x.com')) return ok({ name: 'validation_error', message: 'Invalid `to` field' }, 422);
     list.forEach((e) => sent.push(e)); return ok({ data: list.map((_, i) => ({ id: `b${batches.length}_${i}` })) }); }
   if (url === 'https://api.resend.com/emails') { const b = JSON.parse(init.body); sent.push(b); return ok({ id: 'em_' + sent.length }); }
+  if (url.startsWith('https://api.twilio.com/')) { const q = new URLSearchParams(init.body); texts.push({ to: q.get('To'), body: q.get('Body'), from: q.get('From'), auth: init.headers.authorization }); return ok({ sid: 'SM1' }, q.get('To') === '+16305550000' ? 400 : 201); }
   if (url.startsWith('https://api.stripe.com/v1/')) {
     const p = url.replace('https://api.stripe.com/v1/', ''); stripeCalls.push([init.method, p, init.body]);
     const q = new URLSearchParams(init.body || '');
@@ -322,6 +324,56 @@ console.log('partner organizations');
   const lc = T.contacts.find((x) => x.email === 'mo@x.com'); const lp = T.payments.filter((x) => x.contact_id === lc.id).pop();
   ok(r.status === 200 && Number(lp.amount) === 37.5 && lp.designation === 'Lemonade stand' && lc.tags.includes('Stand with Kids Lemonade Stand') && lp.meta.display_name === 'Ava and Ben', 'a lemonade stand deposit is recorded as Lemonade stand, with who ran it, and the family joins that segment'); }
 console.log('weekly support night report');
+{ // Support Night volunteers: the team screen's server function and the public sign-up page
+  const UU = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
+  const keepEv = [...T.events]; const keepSubs = [...T.submissions]; T.events.length = 0; T.submissions.length = 0;
+  const far = (d) => new Date(Date.now() + d * 864e5).toISOString();
+  const ev = { id: UU(1), kind: 'support_night', title: 'Christmas Support Night', starts_at: far(5), location: 'Called to Care, Plano' }; const ev2 = { id: UU(2), kind: 'support_night', title: 'Support Night', starts_at: far(40), location: 'Plano' };
+  T.events.push(ev, ev2, { id: UU(3), kind: 'support_night', title: 'Old', starts_at: far(-20) }, { id: UU(4), kind: 'dinner', title: 'Dinner', starts_at: far(9) });
+  T.submissions.push({ id: 's1', form: 'support', event_id: ev.id, status: 'New', created_at: far(-1), data: { children: [{ first: 'Kid One', age_group: 'Newborn-2 years' }, { first: 'Kid Two', age_group: '1st Grade - 5th Grade' }] } },
+    { id: 's2', form: 'support', event_id: ev.id, status: 'Cancelled', created_at: far(-1), data: { children: [{ first: 'X', age_group: '3 years-5 years' }] } });
+  const crew = (await import('../functions/night-crew.mjs')).default; const cw = (body, auth = 'Bearer staff-jwt') => crew(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(body) }));
+  ok((await cw({ action: 'summary', event_id: ev.id }, 'Bearer nobody')).status === 403, 'the volunteer team screen needs a signed-in staff member');
+  r = await (await cw({ action: 'summary', event_id: ev.id }, 'Bearer viewer-jwt')).json();
+  ok(r.ok && r.families === 1 && r.kids === 2 && r.groups[0].kids === 1 && r.texting === false && !JSON.stringify(r).includes('Kid One'), 'the summary gives family and age-group counts, never children\'s names');
+  const A = { id: UU(5), event_id: ev.id, first_name: 'Ann', last_name: 'Lee', email: 'ann@x.com', phone: '(630) 555-0101', area: 'Babies', status: 'Confirmed', text_ok: true };
+  const B = { id: UU(6), event_id: ev.id, first_name: 'Bo', last_name: 'Ray', email: '', phone: '(630) 555-0102', area: '', status: 'Signed up', text_ok: false };
+  const C = { id: UU(7), event_id: ev2.id, first_name: 'Other', last_name: 'Night', email: 'other@x.com', phone: '', area: '', status: 'Confirmed', text_ok: false };
+  T.night_volunteers.push(A, B, C);
+  ok((await cw({ action: 'send', event_id: ev.id, channel: 'email', subject: 'Hi', body: 'Hello', ids: [A.id] }, 'Bearer viewer-jwt')).status === 403, 'view-only staff cannot send to the team');
+  let n0 = sent.length; r = await (await cw({ action: 'send', event_id: ev.id, channel: 'email', subject: 'See you Thursday', body: 'Hi {first_name},\n\nDoors open at 6. <b>Thanks</b>', ids: [A.id, B.id, C.id] })).json();
+  const em = sent[n0];
+  ok(r.ok && r.sent === 1 && r.skipped.join() === 'Bo Ray' && sent.length === n0 + 1 && em.to[0] === 'ann@x.com' && em.subject === 'See you Thursday' && em.html.includes('Hi Ann,') && em.html.includes('&lt;b&gt;Thanks') && em.html.includes('Your spot: <b>Babies</b>') && em.reply_to === 'mattie@x.com',
+    'an email to the team goes only to that night\'s volunteers with an email, with their name and area, and replies go to the sender');
+  ok(T.night_messages.length === 1 && T.night_messages[0].sent === 1 && T.night_messages[0].sent_by === 'Mattie Patrick' && T.night_messages[0].channel === 'email', 'what was sent is kept on record');
+  r = await (await cw({ action: 'send', event_id: ev.id, channel: 'text', body: 'Reminder', ids: [A.id] })).json(); ok(!r.ok && /not switched on/.test(r.error) && !texts.length, 'texting stays off until a texting account is connected');
+  process.env.TWILIO_ACCOUNT_SID = 'ACtest'; process.env.TWILIO_AUTH_TOKEN = 'tok'; process.env.TWILIO_FROM = '+16305559999';
+  r = await (await cw({ action: 'send', event_id: ev.id, channel: 'text', body: 'Hi {first_name}, see you at 6!', ids: [A.id, B.id] })).json();
+  ok(r.ok && r.sent === 1 && r.skipped.join() === 'Bo Ray' && texts.length === 1 && texts[0].to === '+16305550101' && texts[0].from === '+16305559999' && /^Hi Ann, see you at 6!/.test(texts[0].body) && /Reply STOP to opt out\.$/.test(texts[0].body) && texts[0].auth.startsWith('Basic '),
+    'once connected, texts go only to people who said yes to texts, with the opt-out line');
+  ok((await (await cw({ action: 'summary', event_id: ev.id })).json()).texting === true, 'and the screen is told texting is on');
+  delete process.env.TWILIO_ACCOUNT_SID; delete process.env.TWILIO_AUTH_TOKEN; delete process.env.TWILIO_FROM;
+  r = await (await cw({ action: 'link', id: A.id })).json(); const ac = T.contacts.find((c) => c.email === 'ann@x.com');
+  ok(r.ok && ac && A.contact_id === ac.id && ac.tags.includes('Support Night Volunteer'), 'a volunteer with an email is filed under Contacts in the Support Night Volunteer segment');
+  r = await (await cw({ action: 'link', id: B.id })).json(); ok(r.ok && r.contact_id === null && !B.contact_id, 'a volunteer with no email is not guessed at');
+
+  const signup = (await import('../functions/night-signup.mjs')).default;
+  let h = await (await signup(new Request('https://x/serve'))).text();
+  ok((h.match(/name="event_id"/g) || []).length === 2 && h.includes('Christmas Support Night') && !h.includes('Old') && h.includes('<option >Babies</option>') && h.includes('Reply STOP'), 'the sign-up page lists only upcoming Support Nights and the areas');
+  const sg = (o) => signup(new Request('https://x/serve', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ ts: String(Date.now() - 9000), ...o }).toString() }));
+  let res = await sg({ event_id: ev.id, first_name: 'Cy', last_name: 'Dunn', email: 'not-an-email', phone: '630 555 0103' }); h = await res.text();
+  ok(res.status === 400 && h.includes('does not look right') && h.includes('value="Cy"') && T.night_volunteers.length === 3, 'a bad email is sent back with their answers kept');
+  n0 = sent.length; res = await sg({ event_id: ev.id, first_name: 'Cy', last_name: 'Dunn', email: 'Cy@X.com', phone: '630 555 0103', area: 'Toddlers', text_ok: '1' }); h = await res.text();
+  const cy = T.night_volunteers.find((v) => v.email === 'cy@x.com'); const cc = T.contacts.find((c) => c.email === 'cy@x.com');
+  ok(res.status === 200 && h.includes('Thank you, Cy') && cy && cy.event_id === ev.id && cy.status === 'Signed up' && cy.area === '' && cy.text_ok === true && cy.phone === '(630) 555-0103' && /Toddlers/.test(cy.notes) && cc && cy.contact_id === cc.id && cc.tags.includes('Support Night Volunteer'),
+    'a sign-up lands on that night as "Signed up", unassigned, with their preference in the notes');
+  ok(sent.slice(n0).some((e) => e.to[0] === 'cy@x.com' && /signed up to serve/.test(e.subject)) && sent.slice(n0).some((e) => e.to[0] === 'mattieellapatrick@gmail.com' && /New Support Night volunteer: Cy Dunn/.test(e.subject) && e.reply_to === 'cy@x.com'), 'the volunteer is thanked and the volunteer leader is told');
+  n0 = sent.length; await sg({ event_id: ev.id, first_name: 'Cy', last_name: 'Dunn', email: 'cy@x.com', phone: '630 555 0103' });
+  ok(T.night_volunteers.filter((v) => v.email === 'cy@x.com').length === 1 && !sent.slice(n0).some((e) => /New Support Night volunteer/.test(e.subject)), 'signing up twice for the same night does not duplicate them or alert twice');
+  const before = T.night_volunteers.length; res = await sg({ event_id: ev.id, first_name: 'Bot', last_name: 'Bot', email: 'bot@x.com', phone: '6305550104', company: 'Spam Inc' });
+  ok(res.status === 200 && T.night_volunteers.length === before, 'a robot that fills the hidden box is quietly ignored');
+  T.events.length = 0; T.events.push(...keepEv); T.submissions.length = 0; T.submissions.push(...keepSubs); T.night_volunteers.length = 0; T.night_messages.length = 0;
+}
 { // Foster parent email signup (replaces the Flodesk page)
   const n0 = sent.length;
   r = await (await post(submit, { form: 'emaillist', data: { first_name: 'Fay', last_name: 'Parent', email: 'fay@x.com', segment: 'Foster Parents' } })).json();

@@ -341,6 +341,7 @@ td.selc,th.selc{width:36px;padding-right:0}.selc input{width:18px;height:18px;cu
 <div id="layer"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="email.js?v=3"></script>
+<script src="crew.js?v=1"></script>
 <script>
 (function(){
 /* ---------------- icons ---------------- */
@@ -377,6 +378,7 @@ const SECTIONS={
  christmas:{title:'Christmas Gifts',group:'Families',icon:'star'},
  camp:{title:'Camp Scholarships',group:'Families',icon:'tent'},
  volunteers:{title:'Volunteers',group:'Get Involved',icon:'hands'},
+ nightcrew:{title:'Support Night Volunteers',group:'Get Involved',icon:'moon'},
  messages:{title:'Messages',group:'Communication',icon:'chat'},
  emaillist:{title:'Contacts & Email List',group:'Communication',icon:'mail'},
  segments:{title:'Segments',group:'Communication',icon:'users'},
@@ -510,7 +512,7 @@ async function start(session){
   $('#li-ask').hidden=false;$('#li-sent').hidden=true;
   $('#li-err').innerHTML=`<b>${esc(session.user.email)}</b> isn't set up for admin access${data===null?'':' right now'}. Ask an Owner to add you under Users &amp; Roles, then sign in again.`;
   await SB.auth.signOut();ME=null;return}
- ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;   // Send Email follows the Contacts & Email List permission
+ ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;   // Send Email follows the Contacts & Email List permission
  if(PERMS.auction||PERMS.dinner) PERMS.checkin=(PERMS.auction==='edit'||PERMS.auction==='clerk'||PERMS.dinner==='edit')?'edit':'view';
  Object.keys(A_TABS).forEach(k=>{ if(PERMS.auction) PERMS[k]=PERMS.auction; });
  if(PERMS.dinner||PERMS.sponsors||PERMS.auction) PERMS.cdd='view';
@@ -663,7 +665,7 @@ function go(k){if(!PERMS[k])k='dashboard';VIEW=k;Q='';SF='all';closeSide();
 function render(){const c=$('#content');
  if(A_TABS[VIEW]){c.hidden=true;c.innerHTML='';showAuction(A_TABS[VIEW][3]);return}
  c.hidden=false;$('#auwrap').hidden=true;
- const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
+ const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
  c.innerHTML=pages[VIEW]?pages[VIEW]():listPage(VIEW);
  if(VIEW==='email'||VIEW==='newsletter'){EM.thumbs();EM.paint()}}
 
@@ -1369,6 +1371,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#layer').inne
 window.addEventListener('hashchange',()=>{if(!ME)return;const k=location.hash.slice(1);if(k&&k!==VIEW&&SECTIONS[k])go(k)});
 
 EM.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
+CREW.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 boot();
 })();
 </script>
