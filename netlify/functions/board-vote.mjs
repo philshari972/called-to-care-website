@@ -18,11 +18,23 @@ fieldset{border:0;padding:0;margin:0 0 20px;display:grid;grid-template-columns:1
 .opt{display:flex;align-items:center;justify-content:center;gap:10px;border:2px solid #B5CFDC;border-radius:14px;padding:18px 12px;font-size:1.3rem;font-weight:700;color:#1D4766;cursor:pointer}
 .opt input{width:20px;height:20px;accent-color:#1D4766}.opt:has(input:checked){border-color:#1D4766;background:#E6EFF4}.opt:has(input:focus-visible){outline:3px solid #1E5F82;outline-offset:2px}
 button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:15px 32px;background:#E2197A;color:#fff;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #1E5F82;outline-offset:3px}
+.files{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}.files a.doc{display:flex;gap:10px;align-items:baseline;border:1.5px solid #B5CFDC;border-radius:12px;padding:12px 16px;text-decoration:none;font-weight:600}.files a.doc span{font-weight:400;font-size:.85rem;color:#4A6176}.files img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid #D5E2EA}.files figcaption{font-size:.85rem;color:#4A6176;margin-top:4px}.files figure{margin:0}
 .note{font-size:.9rem;color:#4A6176;margin:16px 0 0}.err{background:#FCE6F0;border-radius:12px;padding:12px 16px;color:#8E0F4C;font-weight:600}a{color:#1E5F82}</style></head>
 <body><main><header><img src="${SITE_URL()}/assets/logo-white.png" alt="We Are Called to Care" width="778" height="189"></header><section>${body}</section></main></body></html>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' } });
 const help = () => { const e = env('BOARD_VOTE_CONTACT', 'phil@wearecalledtocare.com'); return `<a href="mailto:${esc(e)}">${esc(e)}</a>`; };
 const notFound = () => page('Link not found', `<h1>This link didn't work.</h1><p>It may be incomplete. Open the link straight from the email you received, or write to ${help()}.</p>`, 404);
+const size = (n) => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+const kind = (f) => (/pdf/i.test(f.mime) ? 'PDF' : (String(f.name).split('.').pop() || 'file').toUpperCase().slice(0, 5));
+// Attachments are private. A board member reaches one only through their own link: we check the link, then hand the
+// browser a pass to that one file that expires in two minutes.
+async function fileRedirect(path) {
+  const base = `${env('SUPABASE_URL').replace(/\/$/, '')}/storage/v1`; const key = env('SUPABASE_SERVICE_ROLE_KEY');
+  const r = await fetch(`${base}/object/sign/board-files/${path.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST', headers: { apikey: key, authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ expiresIn: 120 }) });
+  const o = r.ok ? await r.json().catch(() => null) : null; const u = o && (o.signedURL || o.signedUrl);
+  if (!u) return null;
+  return new Response(null, { status: 302, headers: { location: `${base}${u.startsWith('/') ? '' : '/'}${u}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
+}
 const thanks = (b) => page('Vote recorded', `<p class="who">${esc(b.member_name)}</p><h1>Your vote is recorded.</h1><p>Thank you. Each board member votes once, so there is nothing more to do. The outcome will be shared with the board once voting is complete.</p>`);
 
 export default async (req) => {
@@ -32,6 +44,9 @@ export default async (req) => {
   try { [b] = await db(`vote_ballots?token=eq.${t}&select=id,vote_id,member_name,voted_at`); if (b) [v] = await db(`votes?id=eq.${b.vote_id}&select=question,details,status,secret`); }
   catch (e) { console.error('board-vote', e.message); return page('Try again', `<h1>Something went wrong.</h1><p>Please try your link again in a moment.</p>`, 500); }
   if (!b || !v) return notFound();
+  let files = []; try { files = await db(`vote_files?vote_id=eq.${b.vote_id}&select=id,name,path,mime,size&order=created_at.asc`); } catch { files = []; }   // (empty until board-vote-files.sql is run)
+  const fid = new URL(req.url).searchParams.get('f');
+  if (fid) { const f = files.find((x) => x.id === fid); const go = f ? await fileRedirect(f.path).catch(() => null) : null; return go || page('File not found', `<h1>That file could not be opened.</h1><p>Go back to your voting link and try again, or write to ${help()}.</p>`, 404); }
   if (b.voted_at) return thanks(b);
   const closed = () => page('Voting has closed', `<p class="who">${esc(b.member_name)}</p><h1>Voting has closed.</h1><p>This question is no longer open for votes. Questions? Write to ${help()}.</p>`);
   if (v.status !== 'open') return closed();
@@ -48,7 +63,9 @@ export default async (req) => {
     }
   }
   return page('Board vote', `<p class="who">Board vote for ${esc(b.member_name)}</p><h1>${esc(v.question)}</h1>
-${v.details ? `<div class="details">${esc(v.details)}</div>` : ''}${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
+${v.details ? `<div class="details">${esc(v.details)}</div>` : ''}${files.length ? `<ul class="files" aria-label="Attached for the board">${files.map((f) => /^image\/(png|jpe?g|webp|gif)$/i.test(f.mime)
+  ? `<li><figure><a href="/vote?t=${t}&amp;f=${f.id}" target="_blank" rel="noopener"><img src="/vote?t=${t}&amp;f=${f.id}" alt="${esc(f.name)}"></a><figcaption>${esc(f.name)}</figcaption></figure></li>`
+  : `<li><a class="doc" href="/vote?t=${t}&amp;f=${f.id}" target="_blank" rel="noopener">${esc(f.name)} <span>${esc(kind(f))}, ${size(f.size)}</span></a></li>`).join('')}</ul>` : ''}${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <form method="post" action="/vote?t=${t}"><fieldset><legend>Your vote</legend>
 <label class="opt"><input type="radio" name="choice" value="yes" required> Yes</label><label class="opt"><input type="radio" name="choice" value="no"> No</label></fieldset>
 <button type="submit">Submit My Vote</button></form>

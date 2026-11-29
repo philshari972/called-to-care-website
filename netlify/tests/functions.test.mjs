@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -58,7 +58,7 @@ function rest(url, init) {
   if (m === 'DELETE') { const hit = tbl.filter((r) => match(r, params)); hit.forEach((r) => tbl.splice(tbl.indexOf(r), 1)); return null; }
   if (m === 'PATCH') { const hit = tbl.filter((r) => match(r, params)); hit.forEach((r) => Object.assign(r, body)); return init.headers.prefer?.includes('representation') ? hit : null; }
 }
-const texts = []; const sent = []; const stripeCalls = []; const stored = []; const batches = []; let resendMode = '';
+const signed = []; const texts = []; const sent = []; const stripeCalls = []; const stored = []; const batches = []; let resendMode = '';
 globalThis.fetch = async (url, init = {}) => {
   url = String(url); const ok = (o, s = 200) => new Response(o == null ? '' : JSON.stringify(o), { status: s });
   if (url.startsWith('https://db.test/rest/v1/')) { try { return ok(rest(url, init)); } catch (e) { return ok({ message: e.message }, 409); } }
@@ -68,6 +68,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (list.some((e) => e.to[0] === 'reject@x.com')) return ok({ name: 'validation_error', message: 'Invalid `to` field' }, 422);
     list.forEach((e) => sent.push(e)); return ok({ data: list.map((_, i) => ({ id: `b${batches.length}_${i}` })) }); }
   if (url === 'https://api.resend.com/emails') { const b = JSON.parse(init.body); sent.push(b); return ok({ id: 'em_' + sent.length }); }
+  if (url.includes('/storage/v1/object/sign/board-files/')) { signed.push(url.split('/board-files/')[1]); return url.includes('missing') ? ok({ error: 'not found' }, 400) : ok({ signedURL: '/object/sign/board-files/' + url.split('/board-files/')[1] + '?token=PASS' }); }
   if (url.startsWith('https://api.twilio.com/')) { const q = new URLSearchParams(init.body); texts.push({ to: q.get('To'), body: q.get('Body'), from: q.get('From'), auth: init.headers.authorization }); return ok({ sid: 'SM1' }, q.get('To') === '+16305550000' ? 400 : 201); }
   if (url.startsWith('https://api.stripe.com/v1/')) {
     const p = url.replace('https://api.stripe.com/v1/', ''); stripeCalls.push([init.method, p, init.body]);
@@ -344,6 +345,14 @@ console.log('weekly support night report');
   ok(ann.choice === 'yes' && /Your vote is recorded/.test(h) && !h.includes('value="no"'), 'voting again changes nothing, and the link no longer offers a ballot');
   await cast(sec.token, 'no'); ok(sec.voted_at && sec.choice === null && T.vote_secret.length === 1 && T.vote_secret[0].choice === 'no' && !('member_name' in T.vote_secret[0]), 'a secret ballot stores the choice apart from the person');
   h = await (await get(B(7, v2, 'Dee', 'dee@board.com').token)).text(); ok(/secret ballot/.test(h), 'a secret ballot says so on the page');
+  // attachments: shown on the ballot, opened only through a valid link
+  T.vote_files.push({ id: U(8), vote_id: v1.id, name: 'Budget <2027>.pdf', path: `${v1.id}/abc-Budget-2027.pdf`, mime: 'application/pdf', size: 1572864, created_at: '1' }, { id: U(9), vote_id: v1.id, name: 'chart.png', path: `${v1.id}/def-chart.png`, mime: 'image/png', size: 20480, created_at: '2' }, { id: U(0), vote_id: v2.id, name: 'other.pdf', path: `${v2.id}/x-other.pdf`, mime: 'application/pdf', size: 10, created_at: '3' });
+  h = await (await get(bo.token)).text();
+  ok(h.includes(`/vote?t=${bo.token}&amp;f=${U(8)}`) && h.includes('Budget &lt;2027&gt;.pdf') && h.includes('PDF, 1.5 MB') && h.includes(`<img src="/vote?t=${bo.token}&amp;f=${U(9)}"`) && !h.includes('other.pdf') && !h.includes('abc-Budget'), 'attachments show on the ballot (images inline, files as links) without exposing where they are stored');
+  res = await vp(new Request(`https://x/vote?t=${bo.token}&f=${U(8)}`));
+  ok(res.status === 302 && /\/storage\/v1\/object\/sign\/board-files\/.+abc-Budget-2027\.pdf\?token=PASS$/.test(res.headers.get('location')) && res.headers.get('cache-control') === 'no-store', 'opening an attachment through a valid link hands over a short-lived pass to that one file');
+  const n1 = signed.length; res = await vp(new Request(`https://x/vote?t=${bo.token}&f=${U(0)}`)); ok(res.status === 404 && signed.length === n1, 'a link cannot open a file that belongs to a different question');
+  res = await vp(new Request(`https://x/vote?t=${U(9)}&f=${U(8)}`)); ok(res.status === 404 && signed.length === n1, 'a file cannot be opened without a valid voting link');
   // emailing the links: only the vote admin
   const adm = (await import('../functions/board-vote-admin.mjs')).default; const ad = (body, auth) => adm(new Request('https://x/', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: JSON.stringify(body) }));
   ok((await ad({ action: 'send', vote_id: v1.id })).status === 403 && (await ad({ action: 'send', vote_id: v1.id }, 'Bearer staff-jwt')).status === 403, 'other staff, even owners, cannot send or reach board votes');
@@ -355,7 +364,7 @@ console.log('weekly support night report');
   ok(/Voting has closed/.test(h) && !bo.voted_at && /Voting has closed/.test(await res.text()), 'once voting is closed, unused links cannot vote');
   ok(/Your vote is recorded/.test(await (await get(ann.token)).text()), 'someone who already voted still sees their confirmation after closing');
   r = await (await ad({ action: 'send', vote_id: v1.id }, 'Bearer phil-jwt')).json(); ok(!r.ok && /closed/.test(r.error), 'links are not emailed for a closed question');
-  T.votes.length = 0; T.vote_ballots.length = 0; T.vote_secret.length = 0;
+  T.votes.length = 0; T.vote_ballots.length = 0; T.vote_secret.length = 0; T.vote_files.length = 0;
 }
 { // Support Night volunteers: the team screen's server function and the public sign-up page
   const UU = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
