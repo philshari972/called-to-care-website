@@ -203,5 +203,5 @@ const CREW = (() => {
     document.addEventListener('submit', (e) => { const f = e.target; if (f.id === 'cwForm') { e.preventDefault(); saveVol(f); } else if (f.id === 'cwMsg') { e.preventDefault(); send(f); } else if (f.id === 'cwAreas') { e.preventDefault(); saveAreas(f); } });
   }
 
-  return { init(ctx) { X = ctx; wire(); }, page, count: () => active().filter((v) => v.status === 'Signed up').length };
+  return { init(ctx) { X = ctx; wire(); }, reset() { S.vols = null; S.ev = night() ? S.ev : null; }, page, count: () => active().filter((v) => v.status === 'Signed up').length };
 })();

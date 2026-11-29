@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { vote_admins: [{ email: 'phil@wearecalledtocare.com' }], vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -340,11 +340,15 @@ console.log('weekly support night report');
   ok(!/Bo Ray|Cy Dunn/.test(h) && !/\b\d+ of \d+\b/.test(h), 'it shows nothing about other board members or the count');
   res = await cast(ann.token, ''); ok(res.status === 400 && /Choose Yes or No/.test(await res.text()) && !ann.voted_at, 'submitting without a choice records nothing');
   res = await cast(ann.token, 'maybe'); ok(res.status === 400 && !ann.voted_at, 'only Yes or No is accepted');
-  h = await (await cast(ann.token, 'yes')).text(); ok(ann.choice === 'yes' && ann.voted_at && /Your vote is recorded/.test(h) && !/yes|no\b/i.test(h.split('<section>')[1].replace(/nothing|not/gi, '')), 'a vote is recorded and the thank-you page does not repeat the choice or show results');
-  await cast(ann.token, 'no'); h = await (await get(ann.token)).text();
+  let nv = sent.length; h = await (await cast(ann.token, 'yes')).text();
+  { const m = sent.slice(nv); ok(m.length === 1 && m[0].to[0] === 'phil@wearecalledtocare.com' && /^Ann Lee voted Yes \(1 of 3\)$/.test(m[0].subject) && m[0].html.includes('1 of 3 voted: Yes 1, No 0') && /Central/.test(m[0].html) && m[0].html.includes('&lt;as presented&gt;'), 'the vote admin is emailed the moment a vote comes in, with who, what, when and the running count'); }
+  ok(ann.choice === 'yes' && ann.voted_at && /Your vote is recorded/.test(h) && !/yes|no\b/i.test(h.split('<section>')[1].replace(/nothing|not/gi, '')), 'a vote is recorded and the thank-you page does not repeat the choice or show results');
+  nv = sent.length; await cast(ann.token, 'no'); ok(sent.length === nv, 'a second attempt sends no notice'); h = await (await get(ann.token)).text();
   ok(ann.choice === 'yes' && /Your vote is recorded/.test(h) && !h.includes('value="no"'), 'voting again changes nothing, and the link no longer offers a ballot');
-  await cast(sec.token, 'no'); ok(sec.voted_at && sec.choice === null && T.vote_secret.length === 1 && T.vote_secret[0].choice === 'no' && !('member_name' in T.vote_secret[0]), 'a secret ballot stores the choice apart from the person');
+  nv = sent.length; await cast(sec.token, 'no'); ok(sent.length === nv + 1 && /^Voting complete: Ann Lee voted \(secret ballot\) \(1 of 1\)$/.test(sent[nv].subject) && sent[nv].html.includes('Recorded (secret ballot)') && sent[nv].html.includes('Yes 0, No 1'), 'a secret ballot notice names who voted but not which way; the last vote is marked complete');
+  ok(sec.voted_at && sec.choice === null && T.vote_secret.length === 1 && T.vote_secret[0].choice === 'no' && !('member_name' in T.vote_secret[0]), 'a secret ballot stores the choice apart from the person');
   h = await (await get(B(7, v2, 'Dee', 'dee@board.com').token)).text(); ok(/secret ballot/.test(h), 'a secret ballot says so on the page');
+  { const dee = T.vote_ballots.find((x) => x.member_name === 'Dee'); const eve = B('a', v2, 'Eve', 'eve@board.com'); nv = sent.length; await cast(dee.token, 'yes'); ok(/^Dee voted \(secret ballot\) \(2 of 3\)$/.test(sent[nv].subject) && /Totals stay sealed/.test(sent[nv].html) && !/Yes \d, No \d/.test(sent[nv].html), 'while a secret ballot is still open, notices never include the running totals'); T.vote_ballots.splice(T.vote_ballots.indexOf(eve), 1); }
   // attachments: shown on the ballot, opened only through a valid link
   T.vote_files.push({ id: U(8), vote_id: v1.id, name: 'Budget <2027>.pdf', path: `${v1.id}/abc-Budget-2027.pdf`, mime: 'application/pdf', size: 1572864, created_at: '1' }, { id: U(9), vote_id: v1.id, name: 'chart.png', path: `${v1.id}/def-chart.png`, mime: 'image/png', size: 20480, created_at: '2' }, { id: U(0), vote_id: v2.id, name: 'other.pdf', path: `${v2.id}/x-other.pdf`, mime: 'application/pdf', size: 10, created_at: '3' });
   h = await (await get(bo.token)).text();

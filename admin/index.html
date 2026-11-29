@@ -341,8 +341,8 @@ td.selc,th.selc{width:36px;padding-right:0}.selc input{width:18px;height:18px;cu
 <div id="layer"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="email.js?v=3"></script>
-<script src="crew.js?v=1"></script>
-<script src="board.js?v=4"></script>
+<script src="crew.js?v=2"></script>
+<script src="board.js?v=6"></script>
 <script>
 (function(){
 /* ---------------- icons ---------------- */
@@ -392,7 +392,7 @@ const SECTIONS={
  payments:{title:'Payments',group:'Money',icon:'card'},
  donations:{title:'Donations',group:'Money',icon:'heart'},
  events:{title:'Events',group:'Admin',icon:'cal'},
- boardvote:{title:'Board Votes',group:'Admin',icon:'lock'},
+ boardvote:{title:'Board of Directors',group:'Admin',icon:'lock'},
  users:{title:'Users & Roles',group:'Admin',icon:'key'},
  settings:{title:'Settings',group:'Admin',icon:'gear'}
 };
@@ -530,7 +530,7 @@ async function start(session){
  if(!hasPw()&&(!later||Date.now()-Number(later)>7*864e5)){try{localStorage.setItem('c2c-pw-later',String(Date.now()))}catch(e){}setTimeout(()=>openPw(true),600)}
 }
 $('#signOut').addEventListener('click',async()=>{await SB.auth.signOut();location.href='/admin/'});
-$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);await loadAll();renderShell();markNav();render();toast('Up to date')});
+$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);BOARD.reset();CREW.reset();await loadAll();renderShell();markNav();render();toast('Up to date')});
 
 /* ---------------- loading ---------------- */
 async function q(p){const {data,error}=await p;if(error){console.error(error);toast('Could not load: '+error.message,true);return[]}return data||[]}

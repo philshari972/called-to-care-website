@@ -1,7 +1,7 @@
 // A board member's private voting page: wearecalledtocare.com/vote?t=<private code>
 //   GET  -> the question with Yes / No
 //   POST -> records the vote, once. They never see results or how anyone else voted.
-import { db, esc, SITE_URL, env } from './_lib.mjs';
+import { db, esc, SITE_URL, env, isEmail, sendEmail, emailShell, p, box, btn } from './_lib.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
@@ -38,6 +38,18 @@ async function fileRedirect(path) {
 }
 // A question typed or pasted on several lines: the first line is the headline, the rest reads as normal text under it.
 export const parts = (q) => { const lines = String(q || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); return { head: lines[0] || '', rest: lines.slice(1) }; };
+// Tell the people who run board votes the moment a vote comes in, with the time, so there is a record of when.
+async function notify(b, v, choice) {
+  const to = (await db('vote_admins?select=email')).map((a) => a.email).filter(isEmail); if (!to.length) return;
+  const bs = await db(`vote_ballots?vote_id=eq.${b.vote_id}&select=voted_at,choice`); const voted = bs.filter((x) => x.voted_at).length; const done = voted === bs.length;
+  const src = v.secret ? await db(`vote_secret?vote_id=eq.${b.vote_id}&select=choice`) : bs.filter((x) => x.voted_at); const yes = src.filter((x) => x.choice === 'yes').length, no = src.filter((x) => x.choice === 'no').length;
+  const when = new Date().toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' Central';
+  const head = parts(v.question).head; const said = v.secret ? 'voted (secret ballot)' : `voted ${choice === 'yes' ? 'Yes' : 'No'}`;
+  for (const email of to) await sendEmail({ to: email, template: 'board-vote-cast', subject: `${done ? 'Voting complete: ' : ''}${b.member_name} ${said} (${voted} of ${bs.length})`.slice(0, 150),
+    html: emailShell({ heading: done ? 'Every vote is in' : 'A board vote came in', bodyHtml: p(`<b>${esc(head)}</b>`)
+      + box([['Board member', esc(b.member_name)], ['Vote', v.secret ? 'Recorded (secret ballot)' : (choice === 'yes' ? 'Yes' : 'No')], ['When', esc(when)], ['So far', v.secret && !done ? `${voted} of ${bs.length} voted. Totals stay sealed until everyone has voted or you close voting.` : `${voted} of ${bs.length} voted: Yes ${yes}, No ${no}`]])
+      + btn('Open Board Votes', `${SITE_URL()}/admin/#boardvote`), reason: 'You receive this because you run board votes for We Are Called to Care. Only vote admins get these.' }) }).catch(() => null);
+}
 const thanks = (b) => page('Vote recorded', `<p class="who">${esc(b.member_name)}</p><h1>Your vote is recorded.</h1><p>Thank you. Each board member votes once, so there is nothing more to do. The outcome will be shared with the board once voting is complete.</p>`);
 
 export default async (req) => {
@@ -60,6 +72,7 @@ export default async (req) => {
     else {
       let out; try { out = await db('rpc/cast_vote', { method: 'POST', body: { p_token: t, p_choice: choice } }); }
       catch (e) { console.error('cast_vote', e.message); return page('Try again', `<h1>Your vote was not recorded.</h1><p>Something went wrong on our end. Please open your link and try again.</p>`, 500); }
+      if (out === 'ok') await notify(b, v, choice).catch((e) => console.error('board vote notice', e.message));   // never gets in the way of the vote itself
       if (out === 'ok' || out === 'already') return thanks(b);
       if (out === 'closed') return closed();
       return notFound();
