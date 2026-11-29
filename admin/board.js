@@ -12,6 +12,7 @@ const BOARD = (() => {
   const show = () => { if (X.VIEW === 'boardvote') X.render(); };
   const link = (b) => `https://wearecalledtocare.com/vote?t=${b.token}`;
   const active = () => (S.members || []).filter((m) => m.active);
+  const head = (q) => String(q || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)[0] || '';
   const okEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 
   async function load() { S.loading = true;
@@ -44,9 +45,9 @@ const BOARD = (() => {
 
   function voteCard(v) { const t = tally(v); const open = S.open === v.id; const live = v.status === 'open'; const waiting = t.bs.filter((b) => !b.voted_at);
     const mark = (b) => !b.voted_at ? `<span class="bv-wait">Has not voted${b.sent_at ? '' : ' · link not sent'}</span>` : v.secret ? `<span>Voted</span>` : `<span class="${b.choice === 'yes' ? 'bv-yes' : 'bv-no'}">${b.choice === 'yes' ? 'Yes' : 'No'}</span><span class="sub">${esc(X.fmtDT(X.D(b.voted_at)))}</span>`;
-    return `<div class="bv-q"><button type="button" data-bv-open="${v.id}" aria-expanded="${open}"><b>${esc(v.question)}</b><span class="chip">${live ? 'Open' : 'Closed'}</span>
+    return `<div class="bv-q"><button type="button" data-bv-open="${v.id}" aria-expanded="${open}"><b>${esc(head(v.question))}</b><span class="chip">${live ? 'Open' : 'Closed'}</span>
       <span class="sub">${t.voted} of ${t.total} voted · Yes ${t.yes}, No ${t.no}${v.secret ? ' · secret ballot' : ''} · asked ${esc(X.fmtD(X.D(v.created_at)))}</span></button>
-      ${open ? `<div class="bv-body">${v.details ? `<p class="bv-details">${esc(v.details)}</p>` : ''}
+      ${open ? `<div class="bv-body">${v.question.trim() !== head(v.question) ? `<p class="bv-details" style="color:var(--ink)">${esc(v.question.split(/\r?\n/).map((x) => x.trim()).filter(Boolean).slice(1).join('\n'))}</p>` : ''}${v.details ? `<p class="bv-details">${esc(v.details)}</p>` : ''}
         ${(() => { const fs = S.files.filter((f) => f.vote_id === v.id); return S.filesOff && !fs.length ? '' : `<div class="bv-files"><b style="font-size:.9rem">Attached for the board</b>${fs.map((f) => `<div class="bv-file"><span>${esc(f.name)} <span class="sub" style="display:inline">${fsize(f.size)}</span></span><span style="display:flex;gap:6px"><button class="btn ghost" type="button" data-bv-fopen="${f.id}">Open</button><button class="btn ghost" type="button" data-bv-fdel="${f.id}">Remove</button></span></div>`).join('') || '<span class="note">Nothing attached.</span>'}
           ${live && !S.filesOff ? `<label class="btn ghost" style="justify-self:start;cursor:pointer">Add a File<input type="file" multiple data-bv-fadd="${v.id}" style="position:absolute;width:1px;height:1px;opacity:0"></label>` : ''}</div>`; })()}
         <div class="bv-res"><div><b>${t.yes}</b><span>Yes</span></div><div><b>${t.no}</b><span>No</span></div><div><b>${t.total - t.voted}</b><span>Not voted yet</span></div></div>
@@ -55,7 +56,7 @@ const BOARD = (() => {
         <div>${t.bs.map((b) => `<div class="bv-row"><span><b>${esc(b.member_name)}</b><span class="sub">${esc(b.member_email || 'No email')}</span></span><span class="st">${mark(b)}</span>
           <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">${b.voted_at ? '' : `<button class="btn ghost" type="button" data-bv-copy="${b.id}">Copy Link</button>${live && b.member_email ? `<button class="btn ghost" type="button" data-bv-one="${b.id}">${b.sent_at ? 'Email Again' : 'Email Link'}</button>` : ''}`}</span></div>`).join('') || '<p class="note">No board members were on the list when this question was asked.</p>'}</div>
         <div class="toolbar">${live && waiting.length ? `<button class="btn primary" type="button" data-bv-send="${v.id}">${waiting.some((b) => b.sent_at) ? `Email a Reminder to ${waiting.length}` : `Email the Links to ${waiting.length}`}</button>` : ''}
-          <button class="btn" type="button" data-bv-status="${v.id}">${live ? 'Close Voting' : 'Reopen Voting'}</button><button class="btn" type="button" data-bv-dl="${v.id}">Download Results</button><button class="btn ghost" type="button" data-bv-del="${v.id}">Delete This Question</button></div></div>` : ''}</div>`; }
+          ${t.voted === 0 ? `<button class="btn" type="button" data-bv-edit="${v.id}">Edit the Wording</button>` : ''}<button class="btn" type="button" data-bv-status="${v.id}">${live ? 'Close Voting' : 'Reopen Voting'}</button><button class="btn" type="button" data-bv-dl="${v.id}">Download Results</button><button class="btn ghost" type="button" data-bv-del="${v.id}">Delete This Question</button></div></div>` : ''}</div>`; }
 
   function page() {
     if (S.members === null) { if (!S.loading) load(); return `<div class="panel"><div class="empty">Loading board votes…</div></div>`; }
@@ -100,7 +101,8 @@ const BOARD = (() => {
   function voteDrawer() { const act = active();
     layer(`<div class="drawer"><button class="scrim" data-close aria-label="Close"></button><form class="sheet" id="bvVote" role="dialog" aria-modal="true" aria-label="New question" novalidate>
       <button class="x" type="button" data-close aria-label="Close">×</button><h2>Ask a New Question</h2>
-      <label class="field" for="bv-q">Question (answered Yes or No)<textarea id="bv-q" rows="3" maxlength="400" placeholder="Do you approve…?"></textarea></label>
+      <label class="field" for="bv-q">The question, in one sentence<textarea id="bv-q" rows="2" maxlength="600" placeholder="Do you approve the proposed 2026 staff Christmas bonuses?"></textarea></label>
+      <p class="note" style="margin:-6px 0 0">This is the headline on the ballot and the subject of the email. Yes and No buttons are added for you, so there is no need to type them.</p>
       <label class="field" for="bv-d">Background for the board (optional)<textarea id="bv-d" rows="5" maxlength="4000" placeholder="Anything they should read before voting."></textarea></label>
       <label class="field" for="bv-files">Images or files for the board (optional)<input id="bv-files" type="file" multiple ${S.filesOff ? 'disabled' : ''}></label>
       <p class="note" id="bv-fnote" style="margin:-6px 0 0">${S.filesOff ? 'To attach files, run board-vote-files.sql in Supabase first.' : `Up to ${MAXMB} MB each. Images show on the voting page; other files open from a link. Only the people voting can open them.`}</p>
@@ -109,11 +111,23 @@ const BOARD = (() => {
         <div class="cw-list" style="max-height:230px;overflow:auto;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:6px">${act.map((m) => `<label class="tick"><input type="checkbox" data-bv-voter="${m.id}" checked> ${esc(m.name)}</label>`).join('')}</div>
         <p class="note" id="bv-wcount" style="margin:0"></p></fieldset>
       <label class="tick"><input type="checkbox" id="bv-secret"> Secret ballot: I see the totals and who has voted, but not who voted which way</label>
-      <p class="note" style="margin:0">A private link is made for each person ticked. Nothing is emailed until you press the send button on the next screen. The question, the voters and the ballot type cannot be changed once it is created.</p>
+      <p class="note" style="margin:0">A private link is made for each person ticked. Nothing is emailed until you press the send button on the next screen. The wording can be edited until the first vote comes in; the voters and the ballot type cannot be changed.</p>
       <p class="err" id="bv-verr" role="alert"></p>
       <div style="display:flex;gap:8px"><button class="btn primary" type="submit">Create the Question</button><button class="btn" type="button" data-close>Cancel</button></div></form></div>`); $('#bv-q').focus(); whoCount(); }
   const voters = () => [...document.querySelectorAll('[data-bv-voter]:checked')].map((x) => x.dataset.bvVoter);
   function whoCount() { const n = voters().length, c = $('#bv-wcount'); if (c) c.textContent = `${n} of ${active().length} board members will vote.`; }
+  function editDrawer(id) { const v = S.votes.find((x) => x.id === id); if (!v) return;
+    layer(`<div class="drawer"><button class="scrim" data-close aria-label="Close"></button><form class="sheet" id="bvEdit" data-id="${id}" role="dialog" aria-modal="true" aria-label="Edit the wording" novalidate>
+      <button class="x" type="button" data-close aria-label="Close">×</button><h2>Edit the Wording</h2>
+      <label class="field" for="bv-eq">The question, in one sentence<textarea id="bv-eq" rows="2" maxlength="600">${esc(v.question)}</textarea></label>
+      <label class="field" for="bv-ed">Background for the board (optional)<textarea id="bv-ed" rows="6" maxlength="4000">${esc(v.details)}</textarea></label>
+      <p class="note" style="margin:0">You can change the wording until the first vote comes in. Links already sent keep working and show the new wording.</p>
+      <p class="err" id="bv-eerr" role="alert"></p>
+      <div style="display:flex;gap:8px"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button></div></form></div>`); $('#bv-eq').focus(); }
+  async function saveEdit(fm) { const err = $('#bv-eerr'); const question = $('#bv-eq').value.trim(); if (question.length < 5) { err.textContent = 'Write the question first.'; return; }
+    const chk = await X.SB.from('vote_ballots').select('id,voted_at').eq('vote_id', fm.dataset.id); if ((chk.data || []).some((b) => b.voted_at)) { err.textContent = 'A vote has come in, so the wording can no longer be changed.'; return; }
+    const r = await X.SB.from('votes').update({ question, details: $('#bv-ed').value.trim() }).eq('id', fm.dataset.id); if (r.error) { err.textContent = r.error.message; return; }
+    closeLayer(); toast('Wording saved.'); load(); }
   async function saveVote(fm) { const err = $('#bv-verr'); err.textContent = ''; const question = $('#bv-q').value.trim(); if (question.length < 5) { err.textContent = 'Write the question first.'; return; }
     const ids = voters(); if (!ids.length) { err.textContent = 'Tick at least one person to vote.'; return; }
     const picked = [...($('#bv-files').files || [])]; const big = picked.find((f) => f.size > MAXMB * 1048576); if (big) { err.textContent = `${big.name} is over ${MAXMB} MB. Choose a smaller file.`; return; }
@@ -139,6 +153,7 @@ const BOARD = (() => {
         document.querySelectorAll('[data-bv-voter]').forEach((x) => { x.checked = b.dataset.bvWho === 'all' || x.dataset.bvVoter === mine; }); return whoCount(); }
       if ((b = t.closest('[data-bv-fopen]'))) { const f = S.files.find((x) => x.id === b.dataset.bvFopen); const u = await st().createSignedUrl(f.path, 120); if (u.error || !u.data) { toast('That file could not be opened.', true); return; } window.open(u.data.signedUrl, '_blank', 'noopener'); return; }
       if ((b = t.closest('[data-bv-fdel]'))) { if (!twice(b, 'Tap again')) return; const f = S.files.find((x) => x.id === b.dataset.bvFdel); await st().remove([f.path]); const r = await X.SB.from('vote_files').delete().eq('id', f.id); if (r.error) { toast(r.error.message, true); return; } toast('File removed.'); return load(); }
+      if ((b = t.closest('[data-bv-edit]'))) return editDrawer(b.dataset.bvEdit);
       if ((b = t.closest('[data-bv-new]'))) return voteDrawer();
       if ((b = t.closest('[data-bv-madd]'))) return memberDrawer();
       if ((b = t.closest('[data-bv-medit]'))) return memberDrawer(b.dataset.bvMedit);
@@ -148,7 +163,7 @@ const BOARD = (() => {
         if (!one && !twice(b, 'Tap again to send')) return; b.disabled = true; const was = b.textContent; b.textContent = 'Sending…';
         const r = await fn({ action: 'send', vote_id, ...(one ? { ballot_ids: [one] } : {}) }); b.disabled = false; b.textContent = was;
         if (!r.ok) { toast(r.error || 'That could not be sent.', true); return; }
-        toast(`Link emailed to ${r.sent} board ${r.sent === 1 ? 'member' : 'members'}.${r.skipped.length ? ' Not sent to: ' + r.skipped.join(', ') + '.' : ''}`, !!r.skipped.length); return load(); }
+        toast(`Link emailed to ${r.sent} board ${r.sent === 1 ? 'member' : 'members'}.${r.skipped.length ? ' Not sent to: ' + r.skipped.join(', ') + (r.why ? ', because ' + r.why : '') + '. You can still use Copy Link.' : ''}`, !!r.skipped.length); return load(); }
       if ((b = t.closest('[data-bv-status]'))) { const v = S.votes.find((x) => x.id === b.dataset.bvStatus); const close = v.status === 'open'; if (close && !twice(b, 'Tap again to close voting')) return;
         const r = await X.SB.from('votes').update({ status: close ? 'closed' : 'open', closed_at: close ? new Date().toISOString() : null }).eq('id', v.id); if (r.error) { toast(r.error.message, true); return; }
         toast(close ? 'Voting closed. Unused links no longer work.' : 'Voting reopened.'); return load(); }
@@ -159,7 +174,7 @@ const BOARD = (() => {
       if (t.dataset.bvVoter) return whoCount();
       if (t.id === 'bv-files') { const n = $('#bv-fnote'); if (n && t.files.length) n.textContent = 'Attaching: ' + pickList(t); return; }
       if (t.dataset.bvFadd) { const list = [...t.files]; if (!list.length) return; toast('Uploading…'); const up = await addFiles(t.dataset.bvFadd, list); toast(up.bad.length ? up.bad.join('; ') : `${up.n} ${up.n === 1 ? 'file' : 'files'} attached.`, !!up.bad.length); return load(); } });
-    document.addEventListener('submit', (e) => { const f = e.target; if (f.id === 'bvMember') { e.preventDefault(); saveMember(f); } else if (f.id === 'bvVote') { e.preventDefault(); saveVote(f); } });
+    document.addEventListener('submit', (e) => { const f = e.target; if (f.id === 'bvMember') { e.preventDefault(); saveMember(f); } else if (f.id === 'bvVote') { e.preventDefault(); saveVote(f); } else if (f.id === 'bvEdit') { e.preventDefault(); saveEdit(f); } });
   }
   return { init(ctx) { X = ctx; wire(); }, page, reset() { S.members = null; } };
 })();

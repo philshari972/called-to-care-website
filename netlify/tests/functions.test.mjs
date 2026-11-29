@@ -67,7 +67,7 @@ globalThis.fetch = async (url, init = {}) => {
     if (resendMode === 'quota') return ok({ name: 'daily_quota_exceeded', message: 'You have reached your daily email sending quota' }, 429);
     if (list.some((e) => e.to[0] === 'reject@x.com')) return ok({ name: 'validation_error', message: 'Invalid `to` field' }, 422);
     list.forEach((e) => sent.push(e)); return ok({ data: list.map((_, i) => ({ id: `b${batches.length}_${i}` })) }); }
-  if (url === 'https://api.resend.com/emails') { const b = JSON.parse(init.body); sent.push(b); return ok({ id: 'em_' + sent.length }); }
+  if (url === 'https://api.resend.com/emails') { if (globalThis.__resendFail) return ok(globalThis.__resendFail.body, globalThis.__resendFail.status); const b = JSON.parse(init.body); sent.push(b); return ok({ id: 'em_' + sent.length }); }
   if (url.includes('/storage/v1/object/sign/board-files/')) { signed.push(url.split('/board-files/')[1]); return url.includes('missing') ? ok({ error: 'not found' }, 400) : ok({ signedURL: '/object/sign/board-files/' + url.split('/board-files/')[1] + '?token=PASS' }); }
   if (url.startsWith('https://api.twilio.com/')) { const q = new URLSearchParams(init.body); texts.push({ to: q.get('To'), body: q.get('Body'), from: q.get('From'), auth: init.headers.authorization }); return ok({ sid: 'SM1' }, q.get('To') === '+16305550000' ? 400 : 201); }
   if (url.startsWith('https://api.stripe.com/v1/')) {
@@ -360,6 +360,10 @@ console.log('weekly support night report');
   ok(r.ok && r.sent === 1 && r.skipped.join() === 'Cy Dunn' && mail.length === 1 && mail[0].to[0] === 'bo@board.com' && mail[0].html.includes('/vote?t=' + bo.token) && !mail[0].html.includes(ann.token) && mail[0].html.includes('&lt;as presented&gt;') && bo.sent_at && !ann.sent_at,
     'links go only to members who have not voted, each with their own link; someone with no email is reported');
   n0 = sent.length; r = await (await ad({ action: 'send', vote_id: v1.id, ballot_ids: [bo.id] }, 'Bearer phil-jwt')).json(); ok(r.sent === 1 && /^Reminder: board vote needed/.test(sent[n0].subject), 'sending again is worded as a reminder');
+  { const q = v1.question; v1.question = 'Line one\nline two?'; n0 = sent.length; await ad({ action: 'send', vote_id: v1.id, ballot_ids: [bo.id] }, 'Bearer phil-jwt'); ok(sent[n0] && !/[\r\n]/.test(sent[n0].subject) && /vote needed: Line one$/.test(sent[n0].subject) && !sent[n0].html.includes('line two'), 'a question pasted on several lines uses only its first line as the email subject and headline');
+    h = await (await get(bo.token)).text(); ok(/<h1>Line one<\/h1>/.test(h) && /<div class="more"><p>line two\?<\/p><\/div>/.test(h), 'on the ballot the first line is the headline and the rest is normal text'); v1.question = q;
+    globalThis.__resendFail = { status: 429, body: { message: 'You have reached your daily email sending quota' } }; r = await (await ad({ action: 'send', vote_id: v1.id, ballot_ids: [bo.id] }, 'Bearer phil-jwt')).json(); globalThis.__resendFail = null;
+    ok(r.ok && r.sent === 0 && r.skipped.join() === 'Bo Ray' && /sending limit/.test(r.why), 'when the email service refuses, the screen is told why'); }
   v1.status = 'closed'; h = await (await get(bo.token)).text(); res = await cast(bo.token, 'yes');
   ok(/Voting has closed/.test(h) && !bo.voted_at && /Voting has closed/.test(await res.text()), 'once voting is closed, unused links cannot vote');
   ok(/Your vote is recorded/.test(await (await get(ann.token)).text()), 'someone who already voted still sees their confirmation after closing');

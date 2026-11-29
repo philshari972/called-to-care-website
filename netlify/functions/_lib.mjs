@@ -127,10 +127,19 @@ export async function setting(key, fallback) {
 }
 
 // ---------- email (Resend) ----------
+// Why the most recent email could not be sent, in plain words ('' when it went out). For screens that need to say why.
+let _emailWhy = '';
+export const emailWhy = () => _emailWhy;
+const whyNot = (status, out) => { const m = String(out?.message || out?.error || '').slice(0, 160);
+  if (status === 429) return /quota|daily|monthly/i.test(m) ? 'the email service has reached its sending limit for now' : 'the email service is busy; wait a minute and try again';
+  if (status === 401 || status === 403) return 'the email service refused the request (the sending key or domain needs attention in Resend)';
+  return m ? `the email service said: ${m}` : `the email service returned an error (${status})`; };
 export async function sendEmail({ to, subject, html, template, contactId, replyTo, attachments }) {
+  subject = String(subject || '').replace(/\s+/g, ' ').trim();   // a subject can never contain a line break
+  _emailWhy = '';
   const key = env('RESEND_API_KEY');
   const from = env('EMAIL_FROM', 'We Are Called to Care <hello@wearecalledtocare.com>');
-  if (!key) { console.log('[email skipped: no RESEND_API_KEY]', template, to); return null; }
+  if (!key) { console.log('[email skipped: no RESEND_API_KEY]', template, to); _emailWhy = 'email sending is not set up on the website'; return null; }
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
@@ -138,7 +147,7 @@ export async function sendEmail({ to, subject, html, template, contactId, replyT
   });
   const out = await r.json().catch(() => ({}));
   try { await db('email_log', { method: 'POST', body: { to_email: to, template, subject, contact_id: contactId || null, provider_id: out.id || null, status: r.ok ? 'sent' : 'failed' } }); } catch {}
-  if (!r.ok) console.error('Resend error', r.status, JSON.stringify(out).slice(0, 300));
+  if (!r.ok) { console.error('Resend error', r.status, JSON.stringify(out).slice(0, 300)); _emailWhy = whyNot(r.status, out); }
   return out.id || null;
 }
 

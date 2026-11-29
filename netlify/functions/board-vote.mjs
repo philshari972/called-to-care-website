@@ -8,17 +8,18 @@ const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><html l
 <title>${title} · We Are Called to Care</title>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet">
 <style>*{box-sizing:border-box}body{margin:0;background:#E6EFF4;font-family:Figtree,'Helvetica Neue',Arial,sans-serif;color:#13283A;line-height:1.6;min-height:100vh;display:grid;place-items:center}
-main{background:#fff;border-radius:22px;width:min(600px,calc(100% - 32px));margin:24px 16px;overflow:hidden}
+main{background:#fff;border-radius:22px;width:min(720px,calc(100% - 32px));margin:24px 16px;overflow:hidden}
 header{background:#1D4766;padding:26px 24px 22px}header img{width:210px;height:auto;display:block;margin:0 auto}
 section{padding:32px 34px 36px}@media (max-width:520px){section{padding:26px 20px 30px}}
 .who{font-size:.95rem;color:#4A6176;margin:0 0 10px}
-h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:2.2rem;line-height:1.12;color:#1D4766;margin:0 0 14px}
+h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:2.1rem;line-height:1.14;color:#1D4766;margin:0 0 14px}h1.long{font-size:1.6rem;line-height:1.22}
+.more{margin:0 0 18px}.more p{margin:0 0 8px}
 p{margin:0 0 16px}.details{white-space:pre-wrap;background:#F3F7FA;border-radius:14px;padding:16px 18px;margin:0 0 22px}
 fieldset{border:0;padding:0;margin:0 0 20px;display:grid;grid-template-columns:1fr 1fr;gap:12px}legend{font-weight:700;padding:0;margin-bottom:10px}
 .opt{display:flex;align-items:center;justify-content:center;gap:10px;border:2px solid #B5CFDC;border-radius:14px;padding:18px 12px;font-size:1.3rem;font-weight:700;color:#1D4766;cursor:pointer}
 .opt input{width:20px;height:20px;accent-color:#1D4766}.opt:has(input:checked){border-color:#1D4766;background:#E6EFF4}.opt:has(input:focus-visible){outline:3px solid #1E5F82;outline-offset:2px}
 button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:15px 32px;background:#E2197A;color:#fff;cursor:pointer}button:focus-visible,a:focus-visible{outline:3px solid #1E5F82;outline-offset:3px}
-.files{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}.files a.doc{display:flex;gap:10px;align-items:baseline;border:1.5px solid #B5CFDC;border-radius:12px;padding:12px 16px;text-decoration:none;font-weight:600}.files a.doc span{font-weight:400;font-size:.85rem;color:#4A6176}.files img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid #D5E2EA}.files figcaption{font-size:.85rem;color:#4A6176;margin-top:4px}.files figure{margin:0}
+.files{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:10px}.files a.doc{display:flex;gap:10px;align-items:baseline;border:1.5px solid #B5CFDC;border-radius:12px;padding:12px 16px;text-decoration:none;font-weight:600}.files a.doc span{font-weight:400;font-size:.85rem;color:#4A6176}.files img{display:block;max-width:100%;height:auto;border-radius:12px;border:1px solid #D5E2EA}.files figcaption{font-size:.85rem;color:#4A6176;margin-top:6px}.files figure a{display:block}.files figure{margin:0}
 .note{font-size:.9rem;color:#4A6176;margin:16px 0 0}.err{background:#FCE6F0;border-radius:12px;padding:12px 16px;color:#8E0F4C;font-weight:600}a{color:#1E5F82}</style></head>
 <body><main><header><img src="${SITE_URL()}/assets/logo-white.png" alt="We Are Called to Care" width="778" height="189"></header><section>${body}</section></main></body></html>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' } });
@@ -35,6 +36,8 @@ async function fileRedirect(path) {
   if (!u) return null;
   return new Response(null, { status: 302, headers: { location: `${base}${u.startsWith('/') ? '' : '/'}${u}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
 }
+// A question typed or pasted on several lines: the first line is the headline, the rest reads as normal text under it.
+export const parts = (q) => { const lines = String(q || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); return { head: lines[0] || '', rest: lines.slice(1) }; };
 const thanks = (b) => page('Vote recorded', `<p class="who">${esc(b.member_name)}</p><h1>Your vote is recorded.</h1><p>Thank you. Each board member votes once, so there is nothing more to do. The outcome will be shared with the board once voting is complete.</p>`);
 
 export default async (req) => {
@@ -62,9 +65,10 @@ export default async (req) => {
       return notFound();
     }
   }
-  return page('Board vote', `<p class="who">Board vote for ${esc(b.member_name)}</p><h1>${esc(v.question)}</h1>
+  const Q = parts(v.question);
+  return page('Board vote', `<p class="who">Board vote for ${esc(b.member_name)}</p><h1${Q.head.length > 110 ? ' class="long"' : ''}>${esc(Q.head)}</h1>${Q.rest.length ? `<div class="more">${Q.rest.map((x) => `<p>${esc(x)}</p>`).join('')}</div>` : ''}
 ${v.details ? `<div class="details">${esc(v.details)}</div>` : ''}${files.length ? `<ul class="files" aria-label="Attached for the board">${files.map((f) => /^image\/(png|jpe?g|webp|gif)$/i.test(f.mime)
-  ? `<li><figure><a href="/vote?t=${t}&amp;f=${f.id}" target="_blank" rel="noopener"><img src="/vote?t=${t}&amp;f=${f.id}" alt="${esc(f.name)}"></a><figcaption>${esc(f.name)}</figcaption></figure></li>`
+  ? `<li><figure><a href="/vote?t=${t}&amp;f=${f.id}" target="_blank" rel="noopener"><img src="/vote?t=${t}&amp;f=${f.id}" alt="${esc(f.name)}"></a><figcaption>${esc(f.name)}. Tap the image to see it full size.</figcaption></figure></li>`
   : `<li><a class="doc" href="/vote?t=${t}&amp;f=${f.id}" target="_blank" rel="noopener">${esc(f.name)} <span>${esc(kind(f))}, ${size(f.size)}</span></a></li>`).join('')}</ul>` : ''}${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <form method="post" action="/vote?t=${t}"><fieldset><legend>Your vote</legend>
 <label class="opt"><input type="radio" name="choice" value="yes" required> Yes</label><label class="opt"><input type="radio" name="choice" value="no"> No</label></fieldset>
