@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -32,6 +32,8 @@ function rest(url, init) {
   const body = init.body ? JSON.parse(init.body) : null; const m = init.method || 'GET';
   if (path === 'rpc/next_receipt') return `C2C-2027-0${seq++}`;
   if (path === 'rpc/level_for') return init.headers.authorization === 'Bearer staff-jwt' ? 3 : init.headers.authorization === 'Bearer viewer-jwt' ? 1 : 0;
+  if (path === 'rpc/is_vote_admin') return init.headers.authorization === 'Bearer phil-jwt';
+  if (path === 'rpc/cast_vote') { const b = T.vote_ballots.find((x) => x.token === body.p_token); if (!b || !['yes', 'no'].includes(body.p_choice)) return 'missing'; const v = T.votes.find((x) => x.id === b.vote_id); if (b.voted_at) return 'already'; if (v.status !== 'open') return 'closed'; b.voted_at = new Date().toISOString(); if (v.secret) T.vote_secret.push({ vote_id: v.id, choice: body.p_choice }); else b.choice = body.p_choice; return 'ok'; }
   if (path === 'rpc/me') return { name: 'Mattie Patrick', email: 'mattie@x.com' };
   if (path === 'rpc/email_start') { const c = T.email_campaigns.find((x) => x.id === body.p_campaign); if (c.status !== 'draft') return c.total;
     const aud = T.contacts.filter((p) => p.email && p.email_ok !== false && !p.do_not_email && (c.audience.mode === 'all' || (p.tags || []).some((t) => c.audience.tags.includes(t))));
@@ -324,6 +326,37 @@ console.log('partner organizations');
   const lc = T.contacts.find((x) => x.email === 'mo@x.com'); const lp = T.payments.filter((x) => x.contact_id === lc.id).pop();
   ok(r.status === 200 && Number(lp.amount) === 37.5 && lp.designation === 'Lemonade stand' && lc.tags.includes('Stand with Kids Lemonade Stand') && lp.meta.display_name === 'Ava and Ben', 'a lemonade stand deposit is recorded as Lemonade stand, with who ran it, and the family joins that segment'); }
 console.log('weekly support night report');
+{ // Board votes: private links, one vote each, results never shown to voters
+  const U = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
+  const v1 = { id: U(1), question: 'Approve the 2027 budget <as presented>?', details: 'See the attached summary.', status: 'open', secret: false }; const v2 = { id: U(2), question: 'Secret question?', details: '', status: 'open', secret: true };
+  T.votes.push(v1, v2);
+  const B = (n, vote, name, email) => { const b = { id: U(n), vote_id: vote.id, member_name: name, member_email: email, token: U(n), sent_at: null, voted_at: null, choice: null }; T.vote_ballots.push(b); return b; };
+  const ann = B(3, v1, 'Ann Lee', 'ann@board.com'), bo = B(4, v1, 'Bo Ray', 'bo@board.com'), cy = B(5, v1, 'Cy Dunn', ''), sec = B(6, v2, 'Ann Lee', 'ann@board.com');
+  const vp = (await import('../functions/board-vote.mjs')).default; const get = (t) => vp(new Request('https://x/vote?t=' + t)); const cast = (t, choice) => vp(new Request('https://x/vote?t=' + t, { method: 'POST', body: new URLSearchParams(choice ? { choice } : {}).toString() }));
+  ok((await get('nope')).status === 404 && (await get(U(9))).status === 404, 'a wrong voting link shows nothing');
+  let res = await get(ann.token); let h = await res.text();
+  ok(res.status === 200 && h.includes('Approve the 2027 budget &lt;as presented&gt;?') && h.includes('Ann Lee') && h.includes('value="yes"') && h.includes('value="no"') && h.includes('See the attached summary.') && res.headers.get('cache-control') === 'no-store' && /noindex/.test(res.headers.get('x-robots-tag')), 'the voting page shows the question with Yes and No, and is never cached or indexed');
+  ok(!/Bo Ray|Cy Dunn/.test(h) && !/\b\d+ of \d+\b/.test(h), 'it shows nothing about other board members or the count');
+  res = await cast(ann.token, ''); ok(res.status === 400 && /Choose Yes or No/.test(await res.text()) && !ann.voted_at, 'submitting without a choice records nothing');
+  res = await cast(ann.token, 'maybe'); ok(res.status === 400 && !ann.voted_at, 'only Yes or No is accepted');
+  h = await (await cast(ann.token, 'yes')).text(); ok(ann.choice === 'yes' && ann.voted_at && /Your vote is recorded/.test(h) && !/yes|no\b/i.test(h.split('<section>')[1].replace(/nothing|not/gi, '')), 'a vote is recorded and the thank-you page does not repeat the choice or show results');
+  await cast(ann.token, 'no'); h = await (await get(ann.token)).text();
+  ok(ann.choice === 'yes' && /Your vote is recorded/.test(h) && !h.includes('value="no"'), 'voting again changes nothing, and the link no longer offers a ballot');
+  await cast(sec.token, 'no'); ok(sec.voted_at && sec.choice === null && T.vote_secret.length === 1 && T.vote_secret[0].choice === 'no' && !('member_name' in T.vote_secret[0]), 'a secret ballot stores the choice apart from the person');
+  h = await (await get(B(7, v2, 'Dee', 'dee@board.com').token)).text(); ok(/secret ballot/.test(h), 'a secret ballot says so on the page');
+  // emailing the links: only the vote admin
+  const adm = (await import('../functions/board-vote-admin.mjs')).default; const ad = (body, auth) => adm(new Request('https://x/', { method: 'POST', headers: auth ? { authorization: auth } : {}, body: JSON.stringify(body) }));
+  ok((await ad({ action: 'send', vote_id: v1.id })).status === 403 && (await ad({ action: 'send', vote_id: v1.id }, 'Bearer staff-jwt')).status === 403, 'other staff, even owners, cannot send or reach board votes');
+  let n0 = sent.length; r = await (await ad({ action: 'send', vote_id: v1.id }, 'Bearer phil-jwt')).json(); const mail = sent.slice(n0);
+  ok(r.ok && r.sent === 1 && r.skipped.join() === 'Cy Dunn' && mail.length === 1 && mail[0].to[0] === 'bo@board.com' && mail[0].html.includes('/vote?t=' + bo.token) && !mail[0].html.includes(ann.token) && mail[0].html.includes('&lt;as presented&gt;') && bo.sent_at && !ann.sent_at,
+    'links go only to members who have not voted, each with their own link; someone with no email is reported');
+  n0 = sent.length; r = await (await ad({ action: 'send', vote_id: v1.id, ballot_ids: [bo.id] }, 'Bearer phil-jwt')).json(); ok(r.sent === 1 && /^Reminder: board vote needed/.test(sent[n0].subject), 'sending again is worded as a reminder');
+  v1.status = 'closed'; h = await (await get(bo.token)).text(); res = await cast(bo.token, 'yes');
+  ok(/Voting has closed/.test(h) && !bo.voted_at && /Voting has closed/.test(await res.text()), 'once voting is closed, unused links cannot vote');
+  ok(/Your vote is recorded/.test(await (await get(ann.token)).text()), 'someone who already voted still sees their confirmation after closing');
+  r = await (await ad({ action: 'send', vote_id: v1.id }, 'Bearer phil-jwt')).json(); ok(!r.ok && /closed/.test(r.error), 'links are not emailed for a closed question');
+  T.votes.length = 0; T.vote_ballots.length = 0; T.vote_secret.length = 0;
+}
 { // Support Night volunteers: the team screen's server function and the public sign-up page
   const UU = (n) => `${String(n).repeat(8)}-${String(n).repeat(4)}-4${String(n).repeat(3)}-8${String(n).repeat(3)}-${String(n).repeat(12)}`;
   const keepEv = [...T.events]; const keepSubs = [...T.submissions]; T.events.length = 0; T.submissions.length = 0;

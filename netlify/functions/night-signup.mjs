@@ -39,7 +39,7 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
   <div class="r2"><div><label class="f" for="v-email">Email</label><input type="email" id="v-email" name="email" value="${esc(v.email || '')}" autocomplete="email" required maxlength="200"></div>
   <div><label class="f" for="v-phone">Mobile phone</label><input type="tel" id="v-phone" name="phone" value="${esc(v.phone || '')}" autocomplete="tel" required maxlength="30"></div></div>
   <div><label class="f" for="v-area">Where would you like to help?</label><select id="v-area" name="area"><option value="">Wherever I'm needed</option>${areas.map((a) => `<option ${v.area === a ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></div>
-  <label class="tick"><input type="checkbox" name="text_ok" value="1" ${v.text_ok ? 'checked' : ''}><span>Text me reminders and updates about the nights I'm serving. Message and data rates may apply. Reply STOP anytime to opt out.</span></label>
+  <label class="tick"><input type="checkbox" name="text_ok" value="1" ${v.text_ok ? 'checked' : ''}><span>Text me reminders and updates about the nights I'm serving. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Agreeing is not required to volunteer. <a href="/privacy/#texting">Privacy policy and texting terms</a></span></label>
   <div class="hp" aria-hidden="true"><label>Leave this empty<input type="text" name="company" tabindex="-1" autocomplete="off"></label></div>
   <input type="hidden" name="ts" value="${Date.now()}">
   <button type="submit">Sign Me Up</button>

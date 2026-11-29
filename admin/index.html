@@ -342,6 +342,7 @@ td.selc,th.selc{width:36px;padding-right:0}.selc input{width:18px;height:18px;cu
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="email.js?v=3"></script>
 <script src="crew.js?v=1"></script>
+<script src="board.js?v=1"></script>
 <script>
 (function(){
 /* ---------------- icons ---------------- */
@@ -362,6 +363,7 @@ const I={
  heart:'<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
  cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
  key:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M14 9l2 2"/>',
+ lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/>',
  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
  down:'<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>',
@@ -390,6 +392,7 @@ const SECTIONS={
  payments:{title:'Payments',group:'Money',icon:'card'},
  donations:{title:'Donations',group:'Money',icon:'heart'},
  events:{title:'Events',group:'Admin',icon:'cal'},
+ boardvote:{title:'Board Votes',group:'Admin',icon:'lock'},
  users:{title:'Users & Roles',group:'Admin',icon:'key'},
  settings:{title:'Settings',group:'Admin',icon:'gear'}
 };
@@ -512,7 +515,9 @@ async function start(session){
   $('#li-ask').hidden=false;$('#li-sent').hidden=true;
   $('#li-err').innerHTML=`<b>${esc(session.user.email)}</b> isn't set up for admin access${data===null?'':' right now'}. Ask an Owner to add you under Users &amp; Roles, then sign in again.`;
   await SB.auth.signOut();ME=null;return}
- ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;   // Send Email follows the Contacts & Email List permission
+ ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;
+ try{const va=await SB.rpc('is_vote_admin');if(va&&va.data===true)PERMS.boardvote='edit'}catch(e){}   // Board Votes: only people in site.vote_admins; the database enforces it too
+   // Send Email follows the Contacts & Email List permission
  if(PERMS.auction||PERMS.dinner) PERMS.checkin=(PERMS.auction==='edit'||PERMS.auction==='clerk'||PERMS.dinner==='edit')?'edit':'view';
  Object.keys(A_TABS).forEach(k=>{ if(PERMS.auction) PERMS[k]=PERMS.auction; });
  if(PERMS.dinner||PERMS.sponsors||PERMS.auction) PERMS.cdd='view';
@@ -665,7 +670,7 @@ function go(k){if(!PERMS[k])k='dashboard';VIEW=k;Q='';SF='all';closeSide();
 function render(){const c=$('#content');
  if(A_TABS[VIEW]){c.hidden=true;c.innerHTML='';showAuction(A_TABS[VIEW][3]);return}
  c.hidden=false;$('#auwrap').hidden=true;
- const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
+ const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),boardvote:()=>BOARD.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
  c.innerHTML=pages[VIEW]?pages[VIEW]():listPage(VIEW);
  if(VIEW==='email'||VIEW==='newsletter'){EM.thumbs();EM.paint()}}
 
@@ -1372,6 +1377,7 @@ window.addEventListener('hashchange',()=>{if(!ME)return;const k=location.hash.sl
 
 EM.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 CREW.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
+BOARD.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 boot();
 })();
 </script>

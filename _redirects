@@ -8,6 +8,8 @@ https://dashboard.wearecalledtocare.com/  https://dashboard.wearecalledtocare.co
 /dashboard  /admin/?dashboard=1  302
 # A sponsor's private page for their dinner guests' names
 /sponsor-guests  /.netlify/functions/sponsor-guests  200
+# A board member's private voting page
+/vote  /.netlify/functions/board-vote  200
 # Volunteer sign-up for Support Night
 /serve  /.netlify/functions/night-signup  200
 # The unsubscribe link at the bottom of list emails
