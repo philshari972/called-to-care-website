@@ -1795,7 +1795,7 @@ html.tickets-on .tix-off{display:none!important}
             <div class="co-amts" role="group" aria-label="How often"><button type="button" data-cofreq="once">One Time</button><button type="button" data-cofreq="monthly">Monthly</button></div></div>
           <div class="q" id="coAmtWrap" hidden><span class="lbl" id="coAmtLbl">Monthly Amount</span>
             <div class="co-amts" role="group" aria-label="Monthly amount"><button type="button" data-coamt="50">$50</button><button type="button" data-coamt="100">$100</button><button type="button" data-coamt="250">$250</button><span class="money"><span>$</span><input id="co-amt" inputmode="decimal" placeholder="Other" aria-label="Other monthly amount"></span></div>
-            <span class="hint" id="coAmtHint">Give $50 or more a month for 6 months or longer to get early access to Charity Dinner tickets.</span></div>
+            <span class="hint" id="coAmtHint" hidden></span></div>
           <div class="q" id="coBkWrap" hidden><span class="lbl">How Would You Like to Give <span class="nw">This Basket?</span></span>
             <div class="choices"><label class="choice" for="co-bk1"><input type="radio" id="co-bk1" name="bkhow" value="pay" checked> Pay its cost online now</label><label class="choice" for="co-bk2"><input type="radio" id="co-bk2" name="bkhow" value="fill"> Claim it and fill it myself</label></div>
             <div class="check-note" id="coClaimNote" hidden></div></div>
@@ -2028,7 +2028,7 @@ html.tickets-on .tix-off{display:none!important}
       // The amount buttons are shared: monthly partners see $50/$100/$250, partner organizations see their own set.
       if(o.choose){const am=o.amounts||[50,100,250];document.querySelectorAll('[data-coamt]').forEach((b,i)=>{b.dataset.coamt=am[i];b.textContent=fmt(am[i]);});}
       $('coAmtWrap').hidden=!o.choose; if(o.choose){$('co-amt').value='';document.querySelectorAll('[data-coamt]').forEach(b=>b.classList.toggle('on',+b.dataset.coamt===o.price));}
-      $('coAmtLbl').textContent=isStand?'How Much Did Your Stand Raise?':isPartner&&!o.recurring?'Gift Amount':'Monthly Amount'; $('coAmtHint').hidden=isPartner||isStand; $('co-amt').setAttribute('aria-label',(isPartner||isStand)&&!o.recurring?'Other amount':'Other monthly amount');
+      $('coAmtLbl').textContent=isStand?'How Much Did Your Stand Raise?':isPartner&&!o.recurring?'Gift Amount':'Monthly Amount'; $('coAmtHint').hidden=true; $('co-amt').setAttribute('aria-label',(isPartner||isStand)&&!o.recurring?'Other amount':'Other monthly amount');
       $('coFreqWrap').hidden=!o.freq; document.querySelectorAll('[data-cofreq]').forEach(b=>b.classList.toggle('on',(b.dataset.cofreq==='monthly')===!!o.recurring));
       const isBasket=o.kind==='basket';
       $('coQtyWrap').hidden=!isTicket; $('coDisplayWrap').hidden=isTicket||isTable||(isGift&&!isPartner&&!isStand); $('co-display').required=isPartner||!(isTicket||isTable||isGift||isBasket);
@@ -2109,6 +2109,11 @@ html.tickets-on .tix-off{display:none!important}
     document.addEventListener('click',e=>{const a=e.target.closest('[data-dinner-monthly]');if(!a)return;e.preventDefault();
       C2C.openCheckout({kind:'donation',item:'donation',name:'Monthly Partner',title:'Become a Monthly Partner',price:50,recurring:true,fund:'Where needed most',choose:true,min:50,
         eyebrow:'<span class="nw">Charity Dinner &amp; Auction</span><span style="display:block">Monthly Partners</span>'});});
+    // A link from an email can open the monthly gift form directly: wearecalledtocare.com/shade  (or /?give=monthly&amount=100)
+    C2C.ready.then(()=>{const q=new URLSearchParams(location.search); if(q.get('give')!=='monthly') return;
+      const n=Math.round(+q.get('amount')); const amt=n>=5&&n<=10000?n:50; history.replaceState(null,'',location.pathname+'#donate');
+      setTimeout(()=>C2C.openCheckout({kind:'donation',item:'donation',name:'Monthly gift · The Shade Project',title:'Join the Shade Project',price:amt,recurring:true,fund:'Where needed most',choose:true,amounts:[50,100,250],
+        eyebrow:'<span class="nw">The Shade Project</span><span style="display:block">Monthly Giving</span>'}),350);});
     const byCheck=()=>cur&&cur.kind==='sponsorship'&&$('co-how2').checked;
     const claiming=()=>cur&&cur.kind==='basket'&&!$('coBkWrap').hidden&&$('co-bk2').checked;
     function howUpd(){const c=byCheck(), k=claiming();$('coCheckNote').hidden=!c;$('coClaimNote').hidden=!k;

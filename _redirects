@@ -14,6 +14,9 @@ https://dashboard.wearecalledtocare.com/  https://dashboard.wearecalledtocare.co
 /serve  /.netlify/functions/night-signup  200
 # The unsubscribe link at the bottom of list emails
 /unsubscribe  /.netlify/functions/unsubscribe  200
+# Short link that opens the monthly gift form at $50 a month (the Shade Project)
+/shade  /?give=monthly&amount=50  302
+/Shade  /?give=monthly&amount=50  302
 # Short links to outside forms (302 = can be pointed somewhere else later)
 /christmas2026  https://forms.gle/eQPhyoH7gATSRgSR9  302
 /Christmas2026  https://forms.gle/eQPhyoH7gATSRgSR9  302

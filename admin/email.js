@@ -71,6 +71,12 @@ const EM = (() => {
       : b.style === 'pink' ? `<tr><td align="center" style="background:${PINK};padding:24px 24px 22px;"><a href="${SITE}"><img src="${SITE}/assets/logo-white.png" width="200" alt="We Are Called to Care" style="display:block;width:200px;height:auto;border:0;color:#ffffff;font-family:Georgia,serif;font-size:22px;"></a></td></tr>`
       : `<tr><td align="center" style="background:${NAVY};padding:26px 24px 18px;"><a href="${SITE}"><img src="${SITE}/assets/logo-white.png" width="220" alt="We Are Called to Care" style="display:block;width:220px;height:auto;border:0;color:#ffffff;font-family:Georgia,serif;font-size:22px;"></a></td></tr>
 <tr><td align="center" style="background:${NAVY};padding:0 24px 18px;font-family:${SANS};font-size:12px;letter-spacing:.08em;text-transform:uppercase;"><a href="${SITE}/#get-involved" style="color:${SKY};text-decoration:none;">Get Involved</a><span style="color:#5d7f99;">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a href="${SITE}/#events" style="color:${SKY};text-decoration:none;">Events</a><span style="color:#5d7f99;">&nbsp;&nbsp;&middot;&nbsp;&nbsp;</span><a href="${SITE}/#donate" style="color:${LPINK};text-decoration:none;font-weight:700;">Donate</a></td></tr>`,
+    // A video cannot play inside an email, so this is a picture that opens the video, with a bar underneath that reads like a player.
+    video: (b) => { const raw = String(b.url || '').trim(); const u = raw && !raw.startsWith('[') ? link(raw) : ''; const yt = raw.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+      const pic = b.src ? img(b.src) : yt ? `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg` : ''; const label = b.label || 'Watch the Video'; const a = (inner) => u ? `<a href="${e(u)}" style="text-decoration:none;color:#ffffff;display:block;">${inner}</a>` : inner;
+      return `${pic ? `<tr><td style="padding:0;background:${NAVY};">${a(`<img class="hero-img" src="${e(pic)}" width="600" alt="${e(b.alt || label)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`)}</td></tr>` : ''}
+<tr><td align="center" style="background:${NAVY};padding:${pic ? '16px' : '34px'} 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#ffffff;">${a(`<span style="color:${LPINK};">&#9654;</span>&nbsp;&nbsp;${fmt(label)}${u ? '' : ` <span style="font-weight:400;color:${LPINK};">${e(raw || '[Paste your video link]')}</span>`}`)}</td></tr>`; },
+    badge: () => `<tr><td align="center" style="padding:26px 44px 4px;background:#ffffff;"><a href="${SITE}/shade"><img src="${SITE}/assets/shade-project-logo.png" width="210" alt="The Shade Project, Called to Care" style="display:block;width:210px;height:auto;border:0;margin:0 auto;"></a></td></tr>`,
     photo: (b) => b.src ? `<tr><td style="padding:0;"><img class="hero-img" src="${e(img(b.src))}" width="600" alt="${e(b.alt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>` : '',
     hero: (b) => `<tr><td class="px" align="center" style="background:${PINK};padding:30px 44px 40px;">${b.eyebrow ? `<div style="font-family:${CAPS};font-size:13px;letter-spacing:.2em;color:${LPINK};margin-bottom:12px;text-transform:uppercase;">${e(b.eyebrow)}</div>` : ''}
 <h1 class="h1" style="margin:0 0 14px;font-family:${SERIF};font-weight:400;font-size:48px;line-height:52px;color:#ffffff;">${fmt(b.title, '#ffffff')}</h1>${paras(b.text).map((t) => P(fmt(t, '#ffffff'), { color: '#ffffff', align: 'center' })).join('')}${b.label ? pill(b.label, b.url, '#ffffff', PINK, 'center') : ''}</td></tr>`,
@@ -160,6 +166,20 @@ ${rows}
       B('text', { text: 'Hi {{first_name}}, when a child is placed, the Care Closet is often the first stop. These shelves are running low:' }),
       B('needs', { text: '[Item] | Urgent\n[Item] | Urgent\n[Item] | Low\n[Item] | Always needed' }), B('button', { label: 'Shop Our Amazon Wish List', url: '/amazon' }),
       B('small', { text: 'Prefer to drop off? [Where and when to bring donations.]' }), B('photo', { src: 'care-closet.jpg', alt: 'The Care Closet shelves' }), B('footer')] },
+    { key: 'giving-tuesday', name: 'Giving Tuesday (The Shade Project)', cat: 'Asks', subject: 'Today is Giving Tuesday: be the shade', preheader: 'Watch a short video, then join the Shade Project.', make: () => [
+      B('header'), B('eyebrow', { text: 'Giving Tuesday · Today' }), B('h1', { text: "Be the *shade*\nfor a foster family." }),
+      B('video', { url: '[Paste your video link]', label: 'Watch the Video', src: '', alt: '' }),
+      B('text', { text: `${hi}\n\nToday is Giving Tuesday, and we have one invitation: join the Shade Project.\n\nA tree gives shade every single day, not just once. That is what our monthly donors are for foster and adoptive families: steady cover they can count on, month after month. A placement can happen in a few hours. Monthly gifts are what let us say yes the same day.` }),
+      B('badge'), B('h2', { text: 'What the Shade Project makes possible' }), B('list', { style: 'check', text: 'Care packages for new placements: clothes, diapers and the basics for the first night.\nSupport Night, where foster and adoptive moms are fed, encouraged and reminded they are not alone.\nCounseling for kids and families who have been through hard things.\nCamp scholarships, so kids get to simply be kids.' }),
+      B('button', { label: 'Join the Shade Project', url: '/shade' }), B('small', { text: 'The button opens a monthly gift of $50. You can change it to any amount.' }),
+      B('callout', { title: 'Prefer to give once?', text: 'A one-time Giving Tuesday gift goes straight to work for families too.', label: 'Give Today', url: '/#donate' }),
+      B('text', { text: "However you give today, thank you. You are part of how these families keep going.\n\nWith gratitude," }), B('signature', { name: 'Shari Chapman', title: 'Executive Director' }),
+      B('footer')] },
+    { key: 'giving-tuesday-reminder', name: 'Giving Tuesday: Evening Reminder', cat: 'Asks', subject: 'A few hours left this Giving Tuesday', preheader: 'There is still time to give today.', make: () => [
+      B('header', { style: 'light' }), B('heart'), B('h1', { text: 'There is still time\nto give today.', size: 44, align: 'center' }),
+      B('text', { align: 'center', text: "Hi {{first_name}}, Giving Tuesday ends tonight. If you have been meaning to give, this is a good moment.\n\nOur monthly donors are the Shade Project: steady cover for foster and adoptive families, all year long. A gift of any size, monthly or one time, helps with care packages, counseling, camp, and a community that shows up." }),
+      B('button', { label: 'Join the Shade Project', url: '/shade' }),
+      B('small', { text: 'Already gave today? Thank you. You can ignore this note.' }), B('footer')] },
     { key: 'executive-director', name: 'From the Executive Director', cat: 'Letters', subject: 'A note from Shari', preheader: 'A personal note from our Executive Director.', make: () => [
       B('header', { style: 'light' }), B('eyebrow', { text: 'From the Executive Director', color: 'teal' }), B('h1', { text: 'Dear {{first_name}},', size: 44 }),
       B('text', { text: '[Your opening: what is on your heart right now.]\n\n[What happened this season, and why it matters.]' }), B('quote', { text: 'Every family that says yes to a child deserves a community that says yes to them.' }),
@@ -270,6 +290,8 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     button: ['Button', [['label', 'line', 'Button words'], ['url', 'url', 'Link'], ['color', 'pick', { pink: 'Pink', navy: 'Navy' }]]],
     quote: ['Quote', [['text', 'area2', 'Quote']]],
     list: ['List', [['text', 'area', 'One item per line'], ['style', 'pick', { check: 'Check marks', dot: 'Dots', number: 'Numbers' }]]],
+    video: ['Video (picture that opens it)', [['url', 'url', 'Link to the video (YouTube, Vimeo, Facebook)'], ['label', 'line', 'Words under the picture'], ['src', 'photo'], ['alt', 'line', 'Describe the picture']]],
+    badge: ['Shade Project logo', []],
     needs: ['Wish list', [['text', 'area', 'One item per line. Add  | Urgent  or  | Low  after an item to tag it']]],
     bigdate: ['Big date', [['date', 'line', 'Date, like 06.19'], ['sub', 'line', 'Day and year']]],
     heart: ['Heart', []],
@@ -279,10 +301,10 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     dates: ['Coming up (dates)', [['title', 'line', 'Heading'], ['text', 'area', 'One event per line:  DEC 10 | Support Night | 6:30 PM · Plano']]],
     footer: ['Footer', [['reason', 'line', 'Why they are getting this email'], ['color', 'pick', { navy: 'Navy', teal: 'Teal' }]]],
   };
-  const ADDABLE = ['text', 'h2', 'button', 'photo', 'details', 'list', 'quote', 'story', 'dates', 'stats', 'needs', 'callout', 'signature', 'small', 'eyebrow', 'h1'];
+  const ADDABLE = ['text', 'h2', 'button', 'photo', 'video', 'badge', 'details', 'list', 'quote', 'story', 'dates', 'stats', 'needs', 'callout', 'signature', 'small', 'eyebrow', 'h1'];
   const FRESH = { text: { text: '' }, h2: { text: '' }, h1: { text: '' }, eyebrow: { text: '' }, small: { text: '' }, button: { label: 'Learn More', url: '/' }, photo: { src: 'kids-outdoors.jpg', alt: '' }, details: { items: [['', ''], ['', ''], ['', '']] },
     stats: { items: [['', ''], ['', ''], ['', '']] }, list: { style: 'check', text: '' }, quote: { text: '' }, story: { src: 'kids-laughing.jpg', tag: '', title: '', text: '', label: 'Read more', url: '/' }, dates: { title: 'Coming Up', text: '' },
-    needs: { text: '' }, callout: { title: '', text: '', label: 'Learn more', url: '/' }, signature: { name: '', title: '' } };
+    needs: { text: '' }, callout: { title: '', text: '', label: 'Learn more', url: '/' }, signature: { name: '', title: '' }, video: { url: '', label: 'Watch the Video', src: '', alt: '' }, badge: {} };
 
   /* ---------- state ---------- */
   let ARCH = null, ARCHOK = true, SEG = null, SEGQ = '', SEGARCH = false, PQ = ''; const SEGSEL = new Set();
