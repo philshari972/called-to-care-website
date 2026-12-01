@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>
+/* Giving Tuesday homepage: on Tuesday Dec 1 and Wednesday Dec 2, 2026 (Central time) the top of the homepage invites people
+   to join the Shade Project. It switches itself off at midnight going into Thursday. Add ?gt=1 to the address to preview it. */
+(function(){try{var d=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'}),q=/[?&]gt=1\b/.test(location.search);
+if(d==='2026-12-01'||d==='2026-12-02'||q){var h=document.documentElement;h.classList.add('gt-on');if(d==='2026-12-02')h.classList.add('gt-day2');}}catch(e){}})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>We Are Called to Care</title>
@@ -606,6 +612,9 @@ footer p{color:var(--sky);font-size:.95rem}
   section.b-teal:first-of-type{padding-top:110px}
 }
 
+/* Giving Tuesday homepage switch (set by the script at the very top of this page) */
+html:not(.gt-on) .gt-only{display:none!important}html.gt-on .gt-hide{display:none!important}
+html:not(.gt-day2) .gt-d2{display:none}html.gt-day2 .gt-d1{display:none}
 /* Lemonade stand switch: add class lemonade-on to <html> to bring it back */
 html:not(.lemonade-on) .lemon{display:none!important}
 .g-fit{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
@@ -740,12 +749,16 @@ html.tickets-on .tix-off{display:none!important}
     <div class="hero-media"><img class="hero-bg" src="assets/kids-outdoors.jpg" alt="A brother and sister smiling outdoors" width="1800" height="1200" fetchpriority="high"><div class="hero-shade" aria-hidden="true"></div></div>
     <div class="wrap hero-in">
       <div class="hero-top">
-        <span class="label c-pinkl">A foster care ministry · Plano, Illinois</span>
+        <span class="label c-pinkl gt-hide">A foster care ministry · Plano, Illinois</span>
+        <span class="label c-pinkl gt-only">Giving Tuesday · <span class="gt-d1">Today</span><span class="gt-d2">There is still time to give</span></span>
         <img class="hero-mark" src="assets/logo-white.png" alt="We Are Called to Care · 1 John 3:16, 18" width="778" height="189">
       </div>
       <div class="hero-bottom">
-        <p class="hero-line">Not everyone is called to foster.<br><em class="it c-pinkl">Everyone</em> is called to care.</p>
-        <div class="pills"><a class="pill p-pink" href="#get-involved">Find your place</a><a class="pill p-line c-white" href="#donate">Give today</a></div>
+        <p class="hero-line gt-hide">Not everyone is called to foster.<br><em class="it c-pinkl">Everyone</em> is called to care.</p>
+        <div class="pills gt-hide"><a class="pill p-pink" href="#get-involved">Find your place</a><a class="pill p-line c-white" href="#donate">Give today</a></div>
+        <p class="hero-line gt-only">Be the <em class="it c-pinkl">shade</em><br>for a foster family.</p>
+        <p class="gt-only" style="max-width:34rem;margin:0 0 18px;color:#fff;font-size:1.05rem;line-height:1.55">Our monthly donors are the Shade Project: steady cover for foster and adoptive families, all year long.</p>
+        <div class="pills gt-only"><a class="pill p-pink" href="/shade" data-shade>Join the Shade Project</a><a class="pill p-line c-white" href="#donate">Give once</a></div>
       </div>
     </div>
     <div class="badge hero-badge" aria-hidden="true">
@@ -2110,10 +2123,12 @@ html.tickets-on .tix-off{display:none!important}
       C2C.openCheckout({kind:'donation',item:'donation',name:'Monthly Partner',title:'Become a Monthly Partner',price:50,recurring:true,fund:'Where needed most',choose:true,min:50,
         eyebrow:'<span class="nw">Charity Dinner &amp; Auction</span><span style="display:block">Monthly Partners</span>'});});
     // A link from an email can open the monthly gift form directly: wearecalledtocare.com/shade  (or /?give=monthly&amount=100)
+    C2C.openShade=(amt)=>C2C.openCheckout({kind:'donation',item:'donation',name:'Monthly gift · The Shade Project',title:'Join the Shade Project',price:amt||50,recurring:true,fund:'Where needed most',choose:true,amounts:[50,100,250],
+        eyebrow:'<span class="nw">The Shade Project</span><span style="display:block">Monthly Giving</span>'});
     C2C.ready.then(()=>{const q=new URLSearchParams(location.search); if(q.get('give')!=='monthly') return;
       const n=Math.round(+q.get('amount')); const amt=n>=5&&n<=10000?n:50; history.replaceState(null,'',location.pathname+'#donate');
-      setTimeout(()=>C2C.openCheckout({kind:'donation',item:'donation',name:'Monthly gift · The Shade Project',title:'Join the Shade Project',price:amt,recurring:true,fund:'Where needed most',choose:true,amounts:[50,100,250],
-        eyebrow:'<span class="nw">The Shade Project</span><span style="display:block">Monthly Giving</span>'}),350);});
+      setTimeout(()=>C2C.openShade(amt),350);});
+    document.addEventListener('click',e=>{const a=e.target.closest('[data-shade]');if(!a)return;e.preventDefault();C2C.openShade(50);});
     const byCheck=()=>cur&&cur.kind==='sponsorship'&&$('co-how2').checked;
     const claiming=()=>cur&&cur.kind==='basket'&&!$('coBkWrap').hidden&&$('co-bk2').checked;
     function howUpd(){const c=byCheck(), k=claiming();$('coCheckNote').hidden=!c;$('coClaimNote').hidden=!k;
