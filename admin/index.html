@@ -1043,7 +1043,7 @@ function sponsorsPage(){if(SP.year==null)SP.year=CUR;const lv=PERMS.sponsors,edi
  const tabs=[['year','Sponsors by Year'],['history','Sponsor History'],['attend','Dinner Attendance']];
  const access=lv==='view'?`<span class="readonly">View only</span>`:'';
  const head=`<div class="ph"><div><span class="label">Charity Dinner</span><h1>Sponsors &amp; Guests</h1><p>Every sponsor and guest${DYEARS.length?' since '+DYEARS[0]:''}. Website sponsorships and ticket purchases land here automatically.</p></div>
-  <div class="actions">${access}${SP.tab!=='attend'?`<button class="btn" data-sp="letters">${ic('down')}Thank-You Letters${SPSEL.size?` (${SPSEL.size})`:''}</button>`:''}${edit&&DUPES().length?`<button class="btn" data-sp="dupes">Possible duplicates (${DUPES().length})</button>`:''}${edit?`<button class="btn" data-sp="combine">Combine Two People</button>`:''}<button class="btn" data-sp="export">${ic('down')}Export List</button>${edit&&SP.tab==='year'?`<button class="btn primary" data-sp="add">${ic('plus')}Add Sponsor</button>`:''}</div></div>
+  <div class="actions">${access}${SP.tab!=='attend'?`<button class="btn" data-sp="letters">${ic('down')}Thank-You Letters${SPSEL.size?` (${SPSEL.size})`:''}</button>`:''}${edit&&DUPES().length?`<button class="btn" data-sp="dupes">Possible duplicates (${DUPES().length})</button>`:''}${edit?`<button class="btn" data-sp="combine">Combine Two People</button>`:''}<button class="btn" data-sp="export">${ic('down')}Export List</button>${edit?`<button class="btn" data-sp="sheet">Google Sheet</button>`:''}${edit&&SP.tab==='year'?`<button class="btn primary" data-sp="add">${ic('plus')}Add Sponsor</button>`:''}</div></div>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" aria-selected="${SP.tab===k}" data-spt="${k}">${l}</button>`).join('')}</div>`;
  const search=`<label class="search" for="spq">${ic('search')}<input id="spq" placeholder="Search names, emails, cities" value="${esc(SP.q)}"></label>`;
  const seg=(key,opts)=>`<div class="seg" role="group">${opts.map(([v,l])=>`<button class="${String(SP[key])===String(v)?'on':''}" data-spf="${key}" data-v="${v}">${l}</button>`).join('')}</div>`;
@@ -1129,6 +1129,19 @@ function sponDrawer(id,forCid){const isNew=!id;const fc=isNew&&forCid?cById(forC
   <p class="err" id="sf-err" role="alert"></p>
   <div style="display:flex;gap:8px"><button class="btn primary" type="submit">${isNew?'Add Sponsor':'Save'}</button><button class="btn" type="button" data-close>Cancel</button></div>
  </form></div>`);kickLabel()}
+/* A Google Sheet that keeps itself up to date: it reads a private address on this site. */
+async function sheetFn(action){const {data:{session}}=await SB.auth.getSession();const r=await fetch('/.netlify/functions/sponsor-sheet',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify({action})});const o=await r.json().catch(()=>({}));if(!r.ok||!o.ok)throw new Error(o.error||'The link could not be made just now.');return o}
+async function sheetLink(action){let o;try{o=await sheetFn(action||'link')}catch(x){toast(x.message,true);return}
+ const f=q=>`=IMPORTDATA("${o.url}${q}")`;const row=(label,q,note)=>`<div style="display:grid;gap:6px"><b>${label}</b><span class="note">${note}</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" readonly value="${esc(f(q))}" style="flex:1;min-width:220px;font-size:13px" onfocus="this.select()"><button class="btn primary" type="button" data-shcopy="${esc(f(q))}">Copy</button></div></div>`;
+ layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><div class="box" role="dialog" aria-modal="true" aria-label="Google Sheet" style="max-width:640px">
+  <button class="x" data-close aria-label="Close">×</button>
+  <span class="label" style="color:var(--pink)">Sponsors</span><h3>A Google Sheet That Updates Itself</h3>
+  <p class="note">Make a new Google Sheet, click cell A1, paste one of these and press Enter. If Google asks, choose Allow access. The sheet then fills in with every sponsorship and keeps itself current: it checks about once an hour and every time the sheet is opened.</p>
+  <div style="display:grid;gap:16px">${row('Every year','','All sponsorships since 2022, newest dinner first.')}${row(`Only the ${o.year} dinner`,`&year=${o.year}`,'Put this on its own tab if you want one per dinner.')}</div>
+  <p class="note">Change sponsors here in the admin, not in the sheet: anything typed over the list in the sheet stops it from loading. Other tabs and charts that read from it are fine. Anyone who has this formula can read the list, so share the sheet only with people who should see sponsor details.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between"><button class="btn" data-close>Close</button><button class="btn" type="button" data-shnew>Make a New Private Link</button></div></div></div>`);
+ document.querySelectorAll('[data-shcopy]').forEach(b=>b.addEventListener('click',async()=>{const t=b.dataset.shcopy;try{await navigator.clipboard.writeText(t)}catch(x){const i=b.previousElementSibling;i.focus();i.select();try{document.execCommand('copy')}catch(y){}}toast('Copied. Paste it into cell A1.')}));
+ const nw=document.querySelector('[data-shnew]');if(nw)nw.addEventListener('click',()=>{if(!nw.dataset.sure){nw.dataset.sure='1';nw.textContent='Sure? Old sheets will stop updating';return}sheetLink('new').then(()=>toast('New link made. Paste the new formula into your sheet.'))})}
 function exportList(){const rows=SP.tab==='year'?spRows().map(s=>({c:cById(s.cid),s})):(SP.tab==='history'?histRows():attRows()).map(c=>({c}));
  const sets={letters:['Mailing list (letters)',r=>r.c.okMail&&r.c.street,[['Name',r=>r.s&&r.s.name||r.c.name],['Salutation',r=>r.c.salutation],['First Name',r=>r.c.first],['Last Name',r=>r.c.last],['Street',r=>r.c.street],['City',r=>r.c.city],['State',r=>r.c.state],['ZIP',r=>r.c.zip]]],
   emails:['Email list',r=>r.c.okEmail&&r.c.email,[['Email',r=>r.c.email],['First Name',r=>r.c.first],['Last Name',r=>r.c.last],['Organization',r=>r.c.type==='Person'?'':r.c.name]]],
@@ -1263,7 +1276,7 @@ document.addEventListener('click',e=>{if(VIEW!=='sponsors')return;
  const s=e.target.closest('[data-sps]');if(s){sponDrawer(s.dataset.sps);return}
  const c=e.target.closest('[data-spc]');if(c){e.preventDefault();contactDrawer(c.dataset.spc);return}
  const nw=e.target.closest('[data-spnew]');if(nw){sponDrawer(null,nw.dataset.spnew);return}
- const a=e.target.closest('[data-sp]');if(a){if(a.dataset.sp==='add')sponDrawer(null);if(a.dataset.sp==='export')exportList();if(a.dataset.sp==='dupes')dupesDrawer();if(a.dataset.sp==='combine')combineDrawer();if(a.dataset.sp==='letters')sponLettersDrawer();}});
+ const a=e.target.closest('[data-sp]');if(a){if(a.dataset.sp==='add')sponDrawer(null);if(a.dataset.sp==='export')exportList();if(a.dataset.sp==='sheet')sheetLink();if(a.dataset.sp==='dupes')dupesDrawer();if(a.dataset.sp==='combine')combineDrawer();if(a.dataset.sp==='letters')sponLettersDrawer();}});
 document.addEventListener('change',e=>{if(VIEW!=='sponsors')return;const id=e.target.id;
  if(e.target.dataset.spsel!==undefined){e.target.checked?SPSEL.add(e.target.dataset.spsel):SPSEL.delete(e.target.dataset.spsel);render();return}
  if(e.target.dataset.spselall!==undefined){const ids=e.target.dataset.spselall.split(',').filter(Boolean);ids.forEach(i=>e.target.checked?SPSEL.add(i):SPSEL.delete(i));render();return}

@@ -182,6 +182,25 @@ ok(sent.some((e) => e.to[0] === 'bo@x.com' && /receipt/i.test(e.subject) && e.ht
   delete leg.guest_token; r = await (await sp({ action: 'ask-guests', sponsorship_id: leg.id })).json(); ok(r.guests.sent === false && /sponsor-guests\.sql/.test(r.guests.reason), 'before the SQL is run, staff are told to run it');
   T.sponsorships.splice(T.sponsorships.indexOf(leg), 1); T.sponsorships.splice(T.sponsorships.indexOf(ruby), 1);
 }
+{ // the live sponsor list a Google Sheet reads
+  const sheet = (await import('../functions/sponsor-sheet.mjs')).default; const sp = (action, auth = 'Bearer staff-jwt') => sheet(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify({ action }) }));
+  ok((await sp('link', 'Bearer viewer-jwt')).status === 403 && (await sp('link', '')).status === 403, 'only staff who can edit sponsors get the Google Sheet link');
+  const c1 = { id: uid(), email: 'kim@x.com', first_name: 'Kim', last_name: 'Lee', org: '', phone: '+1 630 555 0101', street: '1 Main St, Apt 2', city: 'Plano', state: 'IL', zip: '60545' }; T.contacts.push(c1);
+  const a = { id: uid(), contact_id: c1.id, year: 2027, sponsor_name: '=Lee "Family" Co', level: 'Gold', amount: '2500.00', received: '1000.00', status: 'Partially Paid', method: 'Check', source: 'Added by staff', notes: 'line one\nline two', guest_names: 'A\nB', created_at: '2026-11-30T18:00:00Z' };
+  const b2 = { id: uid(), contact_id: c1.id, year: 2026, sponsor_name: 'Lee Co', level: 'Silver', amount: '1000.00', received: '0', status: 'Declined', method: '', source: 'Website', notes: '', guest_names: '', created_at: '2026-01-05T18:00:00Z' };
+  T.sponsorships.push(b2, a);
+  const { url } = await (await sp('link')).json(); const get = (u) => sheet(new Request(u));
+  ok(/\/\.netlify\/functions\/sponsor-sheet\?k=[0-9a-f]{40}$/.test(url), 'the link carries a long private key');
+  ok((await get(url.replace(/k=.*/, 'k=nope'))).status === 404 && (await get(url.split('?')[0])).status === 404, 'a wrong or missing key shows nothing');
+  let res = await get(url); let txt = await res.text(); let lines = txt.trim().split('\n');
+  ok(res.status === 200 && /text\/csv/.test(res.headers.get('content-type')) && lines[0].startsWith('Dinner Year,Sponsor,Level,Pledged,Received,Still Owed,Status') && lines.length === T.sponsorships.length + 1, 'the right key returns every sponsorship as a spreadsheet');
+  const la = lines.find((l) => l.includes('Gold')), lb = lines.find((l) => l.includes('Lee Co'));
+  ok(la.startsWith(`2027,"'=Lee ""Family"" Co",Gold,2500,1000,1500,Partially Paid,Check,Kim Lee,kim@x.com,'+1 630 555 0101,"1 Main St, Apt 2",Plano,IL,60545,A; B,line one; line two,Added by staff,11/30/2026`), 'amounts, what is still owed, contact details and guests are filled in, and formulas are made plain');
+  ok(lb.includes(',1000,0,0,Declined,') && lines.indexOf(la) < lines.indexOf(lb), 'declined sponsors owe nothing and the newest dinner comes first');
+  txt = await (await get(url + '&year=2026')).text(); ok(txt.includes('Lee Co') && !txt.includes('Gold'), 'a year can be asked for by itself');
+  const fresh = (await (await sp('new')).json()).url; ok(fresh !== url && (await get(url)).status === 404 && (await get(fresh)).status === 200, 'making a new link switches the old one off');
+  T.sponsorships.splice(T.sponsorships.indexOf(a), 1); T.sponsorships.splice(T.sponsorships.indexOf(b2), 1); T.contacts.splice(T.contacts.indexOf(c1), 1);
+}
 const before = T.sponsorships.length + sent.length;
 await webhook(new Request('https://x/', { method: 'POST', body: evt, headers: { 'stripe-signature': sig(evt) } }));
 ok(T.sponsorships.length + sent.length === before, 'Stripe retry does not double-record or double-email');
