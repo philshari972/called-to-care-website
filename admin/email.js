@@ -75,7 +75,7 @@ const EM = (() => {
     video: (b) => { const raw = String(b.url || '').trim(); const u = raw && !raw.startsWith('[') ? link(raw) : ''; const yt = raw.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
       const pic = b.src ? img(b.src) : yt ? `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg` : ''; const label = b.label || 'Watch the Video'; const a = (inner) => u ? `<a href="${e(u)}" style="text-decoration:none;color:#ffffff;display:block;">${inner}</a>` : inner;
       return `${pic ? `<tr><td style="padding:0;background:${NAVY};">${a(`<img class="hero-img" src="${e(pic)}" width="600" alt="${e(b.alt || label)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;">`)}</td></tr>` : ''}
-<tr><td align="center" style="background:${NAVY};padding:${pic ? '16px' : '34px'} 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#ffffff;">${a(`<span style="color:${LPINK};">&#9654;</span>&nbsp;&nbsp;${fmt(label)}${u ? '' : ` <span style="font-weight:400;color:${LPINK};">${e(raw || '[Paste your video link]')}</span>`}`)}</td></tr>`; },
+<tr><td align="center" style="background:${NAVY};padding:${pic ? '16px' : '34px'} 24px;font-family:${SANS};font-size:17px;line-height:22px;font-weight:700;color:#ffffff;">${a(`<span style="color:${LPINK};font-family:Arial,Helvetica,sans-serif;">&#9654;&#xFE0E;</span>&nbsp;&nbsp;${fmt(label)}${u ? '' : ` <span style="font-weight:400;color:${LPINK};">${e(raw || '[Paste your video link]')}</span>`}`)}</td></tr>`; },
     badge: () => `<tr><td align="center" style="padding:26px 44px 4px;background:#ffffff;"><a href="${SITE}/shade"><img src="${SITE}/assets/shade-project-logo.png" width="210" alt="The Shade Project, Called to Care" style="display:block;width:210px;height:auto;border:0;margin:0 auto;"></a></td></tr>`,
     photo: (b) => b.src ? `<tr><td style="padding:0;"><img class="hero-img" src="${e(img(b.src))}" width="600" alt="${e(b.alt)}" style="display:block;width:100%;max-width:600px;height:auto;border:0;"></td></tr>` : '',
     hero: (b) => `<tr><td class="px" align="center" style="background:${PINK};padding:30px 44px 40px;">${b.eyebrow ? `<div style="font-family:${CAPS};font-size:13px;letter-spacing:.2em;color:${LPINK};margin-bottom:12px;text-transform:uppercase;">${e(b.eyebrow)}</div>` : ''}
@@ -221,6 +221,10 @@ ${rows}
   async function put(path, blob, type) { const st = X.SB.storage.from('newsletter'); const r = await st.upload(path, blob, { contentType: type, cacheControl: '31536000', upsert: true });
     if (r.error) throw new Error(/bucket|not found/i.test(r.error.message) ? 'Photo storage is not set up yet. Run newsletter.sql in Supabase first.' : r.error.message);
     return st.getPublicUrl(path).data.publicUrl; }
+  // YouTube's small preview picture is blurry and has black bars. If the video has a full-size one, use that instead.
+  const ytId = (u) => (String(u || '').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/) || [])[1];
+  function sharpThumb(b) { const id = ytId(b.url); if (!id || (b.src && !/i\.ytimg\.com/.test(b.src))) return; const im = new Image(); const big = `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+    im.onload = () => { if (im.naturalWidth >= 1000 && ytId(b.url) === id && b.src !== big) { b.src = big; touch(); show(); } }; im.src = big; }
   async function uploadPhoto(input) { const i = +input.dataset.emUp; const file = input.files && input.files[0]; if (!file || !ED) return;
     const lab = input.closest('label'); const say = (t) => { const sp = lab && lab.querySelector('span'); if (sp) sp.textContent = t; }; say('Uploading…');
     try { const blob = await shrink(file); const url = await put(`photos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`, blob, 'image/jpeg'); if (ED.blocks[i]) { ED.blocks[i].src = url; touch(); show(); } }
@@ -500,7 +504,8 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     if (kind === 'photo') { const custom = /^https?:/i.test(v);
       return `<div class="em-photos">${PHOTOS.map(([f, l]) => `<button type="button" title="${l}" aria-label="${l}" aria-pressed="${v === f}" data-em-photo="${i}" data-src="${f}"><img src="/assets/${f}" alt="" loading="lazy"></button>`).join('')}</div>
       ${custom ? `<img src="${esc(v)}" alt="" style="width:120px;height:auto;border-radius:8px">` : ''}
-      <label class="btn em-up"><input type="file" accept="image/*" data-em-up="${i}" hidden><span>${custom ? 'Upload a different photo' : 'Upload your own photo'}</span></label>`; }
+      <label class="btn em-up"><input type="file" accept="image/*" data-em-up="${i}" hidden><span>${b.type === 'video' ? (custom ? 'Upload a different thumbnail' : 'Upload your own thumbnail') : custom ? 'Upload a different photo' : 'Upload your own photo'}</span></label>
+      ${b.type === 'video' ? `<p class="note" style="margin:6px 0 0">This is the picture people click to open the video. For the sharpest result, upload a 1200 × 675 image (the wide 16:9 shape).${custom ? ` <button type="button" class="btn ghost" data-em-nothumb="${i}">Remove this thumbnail</button>` : ''}</p>` : ''}`; }
     return '';
   }
   function editor() {
@@ -648,6 +653,7 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
       const cards = document.querySelectorAll('.em-form > .em-blk'); const el = cards[cards.length - 3]; if (el) { el.scrollIntoView({ block: 'center' }); const f = el.querySelector('input,textarea'); if (f) f.focus(); } return; }
     if (ds.emPhoto) { ED.blocks[+ds.emPhoto].src = ds.src; touch(); return show(); }
     if (ds.emNopic) { ED.blocks[+ds.emNopic].src = ''; touch(); return show(); }
+    if (ds.emNothumb) { const b = ED.blocks[+ds.emNothumb]; b.src = ''; touch(); show(); return sharpThumb(b); }
     if ('emAddsec' in ds) { const at = ED.blocks.findIndex((b) => b.type === 'footer'); ED.blocks.splice(at < 0 ? ED.blocks.length : at, 0, SEC({ label: '[Section heading]', text: '' })); touch(); show();
       const cards = document.querySelectorAll('.em-sec'); const el = cards[cards.length - 1]; if (el) { el.scrollIntoView({ block: 'center' }); const f = el.querySelector('input[type=text]'); if (f) { f.focus(); f.select(); } } return; }
   });
@@ -661,6 +667,7 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     if (ds.emB) { const b = ED.blocks[+ds.emB]; if (!b) return;
       if (ds.emP) { const [n, c] = ds.emP.split('.').map(Number); b[ds.emF] = b[ds.emF] || []; while (b[ds.emF].length <= n) b[ds.emF].push(['', '']); b[ds.emF][n][c] = t.value; }
       else b[ds.emF] = t.value;
+      if (b.type === 'video' && ds.emF === 'url') sharpThumb(b);
       if (t.tagName === 'SELECT') { touch(); return show(); }
       return touch(); }
   });

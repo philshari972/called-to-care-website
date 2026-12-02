@@ -141,7 +141,10 @@ img{max-width:100%}
 .bkd .bkd-acts .bkd-give{margin-top:0}
 .bkd .bkd-claim{background:none;border:1px solid rgba(221,182,90,.6);color:#F3ECDD;font-family:Cinzel,Georgia,serif;font-weight:500;letter-spacing:.14em;font-size:.74rem;padding:13px 16px;cursor:pointer;width:100%;line-height:1.5}
 .bkd .bkd-claim:hover{border-color:#DDB65A;color:#F0D58C}
+.bkd .bkd-share{background:none;border:0;color:#B9B1A2;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;font-size:1.02rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:6px;justify-self:center}.bkd .bkd-share.done{color:#DDB65A}
 .bkd .bkd-claim small{display:block;font-family:'Cormorant Garamond',Georgia,serif;font-style:italic;letter-spacing:0;font-size:1rem;color:#B9B1A2;text-transform:none}
+#baskets .bk-share{font-family:var(--book);font-style:italic;font-size:.98rem;color:#B9B1A2;background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(185,177,162,.5);padding:4px 2px;margin-top:2px}
+#baskets .bk-share:hover,#baskets .bk-share.done{color:var(--gold)}#baskets .bk-share:focus-visible,.bkd .bkd-share:focus-visible{outline:2px solid #DDB65A;outline-offset:3px}
 #baskets .bk-claim{font-family:var(--book);font-style:italic;font-size:1.05rem;color:var(--ivory);background:none;border:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(221,182,90,.6);padding:4px 2px;margin-top:4px}
 #baskets .bk-claim:hover{color:var(--gold)}
 .bkd .bkd-x{position:absolute;right:12px;top:10px;width:44px;height:44px;background:none;border:0;color:#DDB65A;font-size:30px;cursor:pointer;z-index:2}
@@ -2069,8 +2072,15 @@ html.tickets-on .tix-off{display:none!important}
         ${lines.length?`<ul class="perks">${lines.slice(0,3).map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}
         ${more||lines.length?`<button type="button" class="bk-more" data-bkd="${esc(b.id)}">See details${lines.length>3?` (${lines.length-3} more)`:''}</button>`:''}
         ${b.given?givenTag(b)
-          :`<button type="button" class="pill p-navy pick-basket" data-basket="${esc(b.id)}" style="width:100%;margin-top:auto">Give This Basket</button>${claimsOn()?`<button type="button" class="bk-claim" data-claim="${esc(b.id)}">or claim it and fill it yourself</button>`:''}`}</div>`}).join('');};
+          :`<button type="button" class="pill p-navy pick-basket" data-basket="${esc(b.id)}" style="width:100%;margin-top:auto">Give This Basket</button>${claimsOn()?`<button type="button" class="bk-claim" data-claim="${esc(b.id)}">or claim it and fill it yourself</button>`:''}`}
+        ${b.given?'':`<button type="button" class="bk-share" data-bkshare="${esc(b.id)}">Copy a link to this basket</button>`}</div>`}).join('');};
     C2C.ready.then(()=>C2C.renderBaskets());
+    // "Copy a link to this basket": the same link the admin gives, so the team can send one basket to a donor without signing in.
+    const basketLink=id=>`https://wearecalledtocare.com/?basket=${String(id).slice(0,8)}#charity-dinner`;
+    async function copyText(t){ try{ await navigator.clipboard.writeText(t); return true; }catch(e){ try{ const i=document.createElement('textarea'); i.value=t; i.setAttribute('readonly',''); i.style.cssText='position:fixed;left:-9999px;top:0'; document.body.appendChild(i); i.select(); const ok=document.execCommand('copy'); i.remove(); return ok; }catch(_){ return false; } } }
+    document.addEventListener('click',async e=>{const s=e.target.closest('[data-bkshare]'); if(!s) return; e.preventDefault(); const u=basketLink(s.dataset.bkshare), was=s.dataset.was||s.textContent; s.dataset.was=was;
+      const ok=await copyText(u); if(!ok&&navigator.share){ try{ await navigator.share({title:'Called to Care donor basket',url:u}); return; }catch(_){ } }
+      s.classList.toggle('done',ok); s.textContent=ok?'Link copied. Paste it anywhere.':u; s.setAttribute('aria-live','polite'); clearTimeout(s._t); if(ok) s._t=setTimeout(()=>{ s.textContent=was; s.classList.remove('done'); },2600);});
     // Basket details: every photo and the full description
     let bkd=null, bkdN=0, bkdFrom=null;
     function drawDetail(){const b=bkd, pics=(b.photos&&b.photos.length?b.photos:b.photo?[b.photo]:[]), lines=String(b.description||'').split(/\n+/).map(x=>x.trim()).filter(Boolean);
@@ -2080,7 +2090,7 @@ html.tickets-on .tix-off{display:none!important}
        <div class="bkd-info"><span class="bkd-lbl">Donor basket</span><h2 id="bkdTitle">${esc(b.title)}</h2><span class="bkd-price">${fmt(b.cost)}</span>
         ${lines.length?`<ul>${lines.map(l=>`<li>${esc(l)}</li>`).join('')}</ul>`:''}
         ${b.given?`<span class="given-tag" style="font-family:Cinzel,serif;letter-spacing:.16em;font-size:.8rem;color:#DDB65A;border:1px solid rgba(221,182,90,.5);padding:14px;text-align:center;margin-top:auto">${b.claimed?'CLAIMED':'GIVEN'}<b style="display:block;font-family:'Cormorant Garamond',serif;font-style:italic;letter-spacing:0;font-size:1.1rem;font-weight:500;color:#F3ECDD;margin-top:4px">${b.givenBy?`Thank you, ${esc(b.givenBy)}`:'Thank you!'}</b></span>`
-          :`<div class="bkd-acts"><button class="bkd-give" type="button" data-bkd-give>Give This Basket · ${fmt(b.cost)}</button>${claimsOn()?`<button class="bkd-claim" type="button" data-bkd-claim>Claim It and Fill It Yourself<small>Bring it in filled by ${esc(claimBy())}</small></button>`:''}</div>`}</div>`;}
+          :`<div class="bkd-acts"><button class="bkd-give" type="button" data-bkd-give>Give This Basket · ${fmt(b.cost)}</button>${claimsOn()?`<button class="bkd-claim" type="button" data-bkd-claim>Claim It and Fill It Yourself<small>Bring it in filled by ${esc(claimBy())}</small></button>`:''}<button class="bkd-share" type="button" data-bkshare="${esc(b.id)}">Copy a link to this basket</button></div>`}</div>`;}
     function openDetail(id,from){bkd=(C2C.cfg.baskets||[]).find(x=>x.id===id); if(!bkd) return; if($('bkDetail').parentNode!==document.body) document.body.appendChild($('bkDetail')); bkdN=0; bkdFrom=from; drawDetail(); $('bkDetail').hidden=false; document.body.classList.add('locked'); setTimeout(()=>$('bkdPanel').querySelector('.bkd-x').focus(),30);}
     function closeDetail(){ $('bkDetail').hidden=true; document.body.classList.remove('locked'); if(bkdFrom&&bkdFrom.isConnected) bkdFrom.focus(); }
     document.addEventListener('click',e=>{
