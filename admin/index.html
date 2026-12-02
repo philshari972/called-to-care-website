@@ -342,6 +342,7 @@ td.selc,th.selc{width:36px;padding-right:0}.selc input{width:18px;height:18px;cu
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="email.js?v=6"></script>
 <script src="crew.js?v=2"></script>
+<script src="seating.js?v=1"></script>
 <script src="board.js?v=6"></script>
 <script>
 (function(){
@@ -408,7 +409,7 @@ const A_TABS={a_items:['Auction Items','Auction','gavel','items'],a_baskets:['Do
 (function(){
   const keep=k=>SECTIONS[k];
   if(DASH){ const n={dashboard:{title:'Overview',group:'Charity Dinner',icon:'grid'},
-      sponsors:{...keep('sponsors'),group:'Guests & Sponsors'},dinner:{...keep('dinner'),group:'Guests & Sponsors'}};
+      sponsors:{...keep('sponsors'),group:'Guests & Sponsors'},dinner:{...keep('dinner'),group:'Guests & Sponsors'},seating:{title:'Seating Chart',group:'Guests & Sponsors',icon:'grid'}};
     Object.entries(A_TABS).forEach(([k,[t,g,i]])=>{ if(k==='a_live') n.checkin={title:'Check-in & Bidder #s',group:'Night Of',icon:'ticket'}; n[k]={title:t,group:g,icon:i}; });
     Object.keys(SECTIONS).forEach(k=>delete SECTIONS[k]); Object.assign(SECTIONS,n);
     document.body.classList.add('dash'); document.title='Charity Dinner Dashboard · We Are Called to Care'; }
@@ -515,7 +516,7 @@ async function start(session){
   $('#li-ask').hidden=false;$('#li-sent').hidden=true;
   $('#li-err').innerHTML=`<b>${esc(session.user.email)}</b> isn't set up for admin access${data===null?'':' right now'}. Ask an Owner to add you under Users &amp; Roles, then sign in again.`;
   await SB.auth.signOut();ME=null;return}
- ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;
+ ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;if(PERMS.dinner)PERMS.seating=PERMS.dinner;
  try{const va=await SB.rpc('is_vote_admin');if(va&&va.data===true)PERMS.boardvote='edit'}catch(e){}   // Board Votes: only people in site.vote_admins; the database enforces it too
    // Send Email follows the Contacts & Email List permission
  if(PERMS.auction||PERMS.dinner) PERMS.checkin=(PERMS.auction==='edit'||PERMS.auction==='clerk'||PERMS.dinner==='edit')?'edit':'view';
@@ -530,7 +531,7 @@ async function start(session){
  if(!hasPw()&&(!later||Date.now()-Number(later)>7*864e5)){try{localStorage.setItem('c2c-pw-later',String(Date.now()))}catch(e){}setTimeout(()=>openPw(true),600)}
 }
 $('#signOut').addEventListener('click',async()=>{await SB.auth.signOut();location.href='/admin/'});
-$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);BOARD.reset();CREW.reset();await loadAll();renderShell();markNav();render();toast('Up to date')});
+$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);BOARD.reset();CREW.reset();SEAT.reset();TIX.data=null;await loadAll();renderShell();markNav();render();toast('Up to date')});
 
 /* ---------------- loading ---------------- */
 async function q(p){const {data,error}=await p;if(error){console.error(error);toast('Could not load: '+error.message,true);return[]}return data||[]}
@@ -574,7 +575,7 @@ function mapPay(p){const c=CONTACTS.get(p.contact_id)||{};const m=p.meta||{};
  const forTxt=p.description||({donation:'Donation',sponsorship:'Sponsorship',tickets:'Dinner tickets',table:'Dinner table'}[p.purpose]||p.purpose);
  return{id:p.id,purpose:p.purpose,paid:p.status==='succeeded',created:D(p.paid_at||p.created_at),name,email:c.email||'',phone:c.phone||'',first:c.first||'',last:c.last||'',for:forTxt,fund:p.designation||'Where needed most',recurring:p.recurring?'Monthly':'One-time',
   method:p.method||p.provider,amount:Number(p.amount),status:p.status==='succeeded'?'Paid':p.status==='refunded'?'Refunded':p.status,source:p.provider==='stripe'||p.provider==='paypal'?'Website':p.provider,
-  ref:p.provider_id||'',receipt:p.receipt_no||'',qty:Number(m.qty||(p.purpose==='table'?10:1)),type:p.purpose==='table'?'Table':'Ticket',guests:m.guests||'',display:m.display_name||'',notes:[],log:[]}}
+  ref:p.provider_id||'',receipt:p.receipt_no||'',qty:Number(m.qty||(p.purpose==='table'?10:1)),type:p.purpose==='table'?'Table':'Ticket',guests:m.guests||'',gnames:String(m.guest_names||'').split('\n').map(x=>x.trim()).filter(Boolean),gtoken:m.guest_token||'',gasked:m.guests_asked_at?D(m.guests_asked_at):null,early:!!m.early,display:m.display_name||'',notes:[],log:[]}}
 
 /* map one website form submission to the shape the list pages use */
 const BANDS=['Newborn–2 years','3–5 years','1st–5th grade'];
@@ -636,8 +637,8 @@ const CFG={
   cols:[['Name',r=>`<b>${esc(r.first||r.last?`${r.first} ${r.last}`:r.name)}</b>${r.org?`<span class="sub">${esc(r.org)}</span>`:''}`],['Email',r=>esc(r.email)],['Tags',r=>`<span class="sub" style="color:var(--ink)">${esc(r.tags.join(', ')||'—')}</span>`],['Added',r=>fmtD(r.created)],['Email',r=>pill(r.status)]],
   csv:[['Email',r=>r.email],['First Name',r=>r.first],['Last Name',r=>r.last],['Phone',r=>r.phone],['Street',r=>r.street],['City',r=>r.city],['State',r=>r.state],['ZIP',r=>r.zip],['Tags',r=>r.tags.join('; ')],['Email OK',r=>r.okEmail?'Yes':'No']]},
  dinner:{sub:'Charity dinner tickets and tables bought on the website',month:r=>monthKey(r.created),noStatusEdit:true,
-  cols:[['Purchaser',r=>`<b>${esc(r.name)}</b><span class="sub">${esc(r.email)}</span>`],['Type',r=>r.type==='Ticket'?`Ticket ×${r.qty}`:'Table of 10'],['Guests',r=>r.qty],['Amount',r=>money(r.amount),'r'],['Paid with',r=>esc(r.method)],['Date',r=>fmtD(r.created)]],
-  fields:r=>[['Email',r.email],['Purchase',r.type==='Ticket'?`${r.qty} ticket(s)`:'Table of 10'],['Amount',money(r.amount)],['Paid with',r.method],['Guest names',r.guests||'—'],['Receipt #',r.receipt]],
+  cols:[['Purchaser',r=>`<b>${esc(r.name)}</b><span class="sub">${esc(r.email)}</span>`],['Type',r=>r.type==='Ticket'?`Ticket ×${r.qty}`:'Table of 10'],['Seats',r=>r.qty],['Guest names',r=>r.paid?(r.gnames.length>=r.qty?`<span class="pill s-done">All ${r.qty}</span>`:`<span class="pill ${r.gnames.length?'s-mid':'s-off'}">${r.gnames.length} of ${r.qty}</span>`):'—'],['Amount',r=>money(r.amount),'r'],['Paid with',r=>esc(r.method)],['Date',r=>fmtD(r.created)]],
+  fields:r=>[['Email',r.email],['Purchase',r.type==='Ticket'?`${r.qty} ticket(s)`:'Table of 10'],['Amount',money(r.amount)],['Paid with',r.method],['Bought with',r.early?'Early-access link':'Public sale'],['Receipt #',r.receipt]],
   csv:[['Name',r=>r.name],['Email',r=>r.email],['Type',r=>r.type],['Guests',r=>r.qty],['Guest Names',r=>r.guests],['Amount',r=>r.amount],['Method',r=>r.method],['Purchased',r=>fmtD(r.created)],['Receipt',r=>r.receipt]]},
  payments:{sub:'Every payment made on the website (Stripe and PayPal)',month:r=>monthKey(r.created),noStatusEdit:true,
   cols:[['Date',r=>fmtDT(r.created)],['Name',r=>`<b>${esc(r.name)}</b>`],['For',r=>esc(r.for)],['Method',r=>esc(r.method)],['Amount',r=>money(r.amount),'r'],['Status',r=>pill(r.status)]],
@@ -670,7 +671,7 @@ function go(k){if(!PERMS[k])k='dashboard';VIEW=k;Q='';SF='all';closeSide();
 function render(){const c=$('#content');
  if(A_TABS[VIEW]){c.hidden=true;c.innerHTML='';showAuction(A_TABS[VIEW][3]);return}
  c.hidden=false;$('#auwrap').hidden=true;
- const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),boardvote:()=>BOARD.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
+ const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),seating:()=>SEAT.page(),boardvote:()=>BOARD.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
  c.innerHTML=pages[VIEW]?pages[VIEW]():listPage(VIEW);
  if(VIEW==='email'||VIEW==='newsletter'){EM.thumbs();EM.paint()}}
 
@@ -808,7 +809,7 @@ function listPage(k){const cfg=CFG[k];if(!cfg)return'';const lv=PERMS[k],rows=ro
  const tagSel=k==='emaillist'?(()=>{const tags=[...new Set(all.flatMap(r=>r.tags))].sort();return`<select class="sel" id="tagf" aria-label="Tag"><option value="">All tags</option>${tags.map(t=>`<option ${t===Q?'selected':''}>${esc(t)}</option>`).join('')}</select>`})():'';
  return`<div class="ph"><div><span class="label">${SECTIONS[k].group}</span><h1>${SECTIONS[k].title}</h1><p>${cfg.sub}</p></div>
   <div class="actions">${access}${k==='donations'?`<button class="btn" data-act="letters">Thank-You Letters</button>`:''}<button class="btn primary" data-act="csv">${ic('down')}Download CSV</button></div></div>
-  ${summary}
+  ${k==='dinner'?tixSeats(lv):''}${summary}
   <div class="toolbar"><label class="search" for="q">${ic('search')}<input id="q" placeholder="Search ${SECTIONS[k].title.toLowerCase()}" value="${esc(Q)}"></label>${tagSel}
   ${cfg.month&&months.length?`<select class="sel" id="month" aria-label="Month"><option value="all">${cfg.monthLabel?'All support nights':'All months'}</option>${months.map(m=>`<option value="${m}" ${m===MONTH?'selected':''}>${monthName(m)}</option>`).join('')}</select>`:''}
   ${statuses.length>1?`<div class="seg" role="group" aria-label="Status filter"><button class="${SF==='all'?'on':''}" data-sf="all">All</button>${statuses.map(s=>`<button class="${SF===s?'on':''}" data-sf="${esc(s)}">${esc(s)}</button>`).join('')}</div>`:''}</div>
@@ -824,7 +825,7 @@ function openRecord(k,id){const r=(DATA[k]||[]).find(x=>x.id===id);if(!r)return;
   <button class="x" data-close aria-label="Close">×</button>
   <div><span class="label" style="color:var(--pink)">${SECTIONS[k].title}</span><h2>${esc(r.display||r.youth||r.name)}</h2><p class="note">Received ${fmtDT(r.created)}</p></div>
   <div class="statusrow">${canStatus?`<label class="field" for="st" style="grid-template-columns:auto auto;align-items:center;gap:10px">Status<select id="st" data-rec="${k}:${r.id}">${[...new Set([...opts,r.status])].map(o=>`<option ${o===r.status?'selected':''}>${esc(o)}</option>`).join('')}</select></label>`:pill(r.status)}</div>
-  ${k==='camp'?campPanel(r,lv):''}${k==='donations'||(k==='payments'&&r.paid&&(r.purpose==='sponsorship'||r.purpose==='donation'))?letterPanel(r,lv):''}
+  ${k==='camp'?campPanel(r,lv):''}${k==='dinner'&&r.paid?tixPanel(r,lv):''}${k==='donations'||(k==='payments'&&r.paid&&(r.purpose==='sponsorship'||r.purpose==='donation'))?letterPanel(r,lv):''}
   ${k==='camp'?'<span class="label" style="color:var(--muted)">Application</span>':''}<dl class="fields">${fields.map(([a,b])=>`<dt>${esc(a)}</dt><dd>${/^https?:\/\//.test(b)?b.split(/\s+/).map((u,i)=>`<a href="${esc(u)}" target="_blank" rel="noopener">${/jotform/.test(u)?'Open on JotForm ↗':'Open ↗'}</a>`).join('<br>'):esc(b)}</dd>`).join('')}</dl>
   ${r.data&&r.data.signature_png?`<div><span class="label" style="color:var(--muted)">Signature</span><img src="${esc(r.data.signature_png)}" alt="Signature" style="max-width:320px;background:#fff;border:1px solid var(--line);border-radius:8px;margin-top:6px"></div>`:''}
   ${canNote?`<div class="notebox"><label class="field" for="nt">Add a note<textarea id="nt" placeholder="${k==='camp'?'Review notes for the committee':'Only staff can see notes'}"></textarea></label><button class="btn primary" style="justify-self:start" data-note="${k}:${r.id}">Save note</button></div>`:''}
@@ -954,6 +955,49 @@ async function openLetterPdf(body){const w=window.open('','_blank');if(w)w.docum
  try{const res=await letterFn(body);if(!res.ok){const j=await res.json().catch(()=>({}));throw new Error(j.error||'Could not make the letter')}
   const url=URL.createObjectURL(await res.blob());if(w)w.location.href=url;else{const a=document.createElement('a');a.href=url;a.download='Thank-you letter.pdf';document.body.appendChild(a);a.click();a.remove()}}
  catch(err){if(w)w.close();toast(err.message,true)}}
+/* ---------------- Tickets & Tables: seats in the room, holds, the early-access link, guest names ---------------- */
+const TIX={data:null,loading:false,err:''};
+async function tixFn(body){const {data:{session}}=await SB.auth.getSession();const r=await fetch('/.netlify/functions/dinner-tickets',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify(body)});const o=await r.json().catch(()=>({}));if(!r.ok||!o.ok)throw new Error(o.error||'That did not work just now. Please try again.');return o}
+async function tixLoad(){if(TIX.loading)return;TIX.loading=true;TIX.err='';try{TIX.data=await tixFn({action:'summary'})}catch(x){TIX.err=x.message}TIX.loading=false;if(VIEW==='dinner'&&!document.querySelector('.drawer,.modal'))render()}
+function tixSeats(lv){if(!TIX.data){if(!TIX.err)tixLoad();return`<div class="panel" style="padding:16px 18px"><p class="note" style="margin:0">${TIX.err?esc(TIX.err):'Counting seats…'}</p></div>`}
+ const d=TIX.data,s=d.seats,edit=lv==='edit';const opens=new Date(d.opensAt).toLocaleString('en-US',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});
+ return`<div class="panel" style="padding:16px 18px;display:grid;gap:12px"><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center"><div><span class="label" style="color:var(--muted)">${s.year} dinner seats</span><p class="note" style="margin:2px 0 0">${d.open?'Tickets are on sale to everyone.':`Early-access link only. Opens to everyone ${esc(opens)}.`}</p></div>
+  ${edit?`<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-tix="seats">Seats &amp; Holds</button><button class="btn" type="button" data-tix="early">Early-Access Link</button></div>`:''}</div>
+  <div class="summary"><div><b>${s.total}</b><span>Seats in the room</span></div><div><b>${s.sponsors}</b><span>Sponsor seats</span></div><div><b>${s.sold}</b><span>Tickets &amp; tables sold</span></div><div><b>${s.held}</b><span>Held back${s.held_tables?` (${s.held_tables} table${s.held_tables>1?'s':''}${s.held_seats?` + ${s.held_seats} seats`:''})`:''}</span></div>${s.pending?`<div><b>${s.pending}</b><span>Checking out right now</span></div>`:''}<div style="background:var(--navy);border-color:var(--navy)"><b style="color:#fff">${s.left}</b><span style="color:var(--sky)">Left to sell · ${s.tablesLeft} full table${s.tablesLeft===1?'':'s'}</span></div></div>
+  ${s.over?`<p class="note" style="margin:0;color:var(--pink)"><b>${s.over} more seats are spoken for than the room holds.</b> Raise the seats in the room or lower what is held back.</p>`:''}</div>`}
+function tixSeatsForm(){const s=TIX.data.seats;layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><form class="box" id="tixForm" role="dialog" aria-modal="true" aria-label="Seats and holds" style="max-width:520px">
+  <button class="x" type="button" data-close aria-label="Close">×</button>
+  <span class="label" style="color:var(--pink)">${s.year} dinner</span><h3>Seats &amp; Holds</h3>
+  <p class="note">Sponsor seats and everything sold come out of the room on their own. Held seats are not for sale until you release them by lowering these numbers.</p>
+  <label class="field" for="tx-total">Seats in the room<input id="tx-total" type="number" min="1" max="5000" step="1" value="${s.total}" required></label>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label class="field" for="tx-ht">Tables held back<input id="tx-ht" type="number" min="0" max="500" step="1" value="${s.held_tables}" required></label><label class="field" for="tx-hs">Single seats held back<input id="tx-hs" type="number" min="0" max="5000" step="1" value="${s.held_seats}" required></label></div>
+  <p class="note" id="tx-math" role="status"></p><p class="err" id="tx-err" role="alert"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-close>Cancel</button></div></form></div>`);
+ const math=()=>{const t=+$('#tx-total').value||0,h=(+$('#tx-ht').value||0)*10+(+$('#tx-hs').value||0),left=t-s.sponsors-s.sold-h;$('#tx-math').textContent=`${t} seats − ${s.sponsors} sponsor − ${s.sold} sold − ${h} held = ${left} left to sell`+(left<0?' (more than the room holds)':'')};
+ ['tx-total','tx-ht','tx-hs'].forEach(i=>$('#'+i).addEventListener('input',math));math();
+ $('#tixForm').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('[type=submit]');bbusy(b,true);try{TIX.data=await tixFn({action:'save-seats',total:+$('#tx-total').value,held_tables:+$('#tx-ht').value,held_seats:+$('#tx-hs').value});closeLayer();render();toast('Seats saved')}catch(x){$('#tx-err').textContent=x.message;bbusy(b,false)}})}
+function tixEarly(){const d=TIX.data;layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><div class="box" role="dialog" aria-modal="true" aria-label="Early-access link" style="max-width:600px">
+  <button class="x" data-close aria-label="Close">×</button>
+  <span class="label" style="color:var(--pink)">Monthly partners</span><h3>Early-Access Link</h3>
+  <p class="note">Send this link to your monthly donors. It opens the Charity Dinner page with tickets on sale just for them. Each buyer can reserve one table of 10, or up to 9 seats.${d.open?' <b>Tickets are already open to everyone, so the link no longer does anything special.</b>':''}</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input readonly id="tx-link" value="${esc(d.earlyUrl)}" style="flex:1;min-width:220px;font-size:13px" onfocus="this.select()" aria-label="Early-access link"><button class="btn primary" type="button" data-tix="copy-early">Copy Link</button></div>
+  <p class="note">Anyone who has the link can use it, so send it only to the people you want buying early. If it gets passed around, make a new one: the old link stops working at once.</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between"><button class="btn" data-close>Close</button><button class="btn" type="button" data-tix="new-early">Make a New Link</button></div></div></div>`)}
+const copyTxt=async(t,inp)=>{try{await navigator.clipboard.writeText(t);return true}catch(x){if(inp){inp.focus();inp.select();try{return document.execCommand('copy')}catch(y){}}return false}};
+function tixPanel(r,lv){const edit=lv==='edit',left=r.qty-r.gnames.length;
+ return`<div class="panel" style="padding:16px 18px;display:grid;gap:10px"><span class="label" style="color:var(--muted)">Guest names · ${r.gnames.length} of ${r.qty}</span>
+  ${edit?`<label class="field" for="tx-names">One name on each line<textarea id="tx-names" rows="${Math.min(10,Math.max(3,r.qty))}" placeholder="First and last name">${esc(r.gnames.join('\n'))}</textarea></label>`:`<p style="margin:0;white-space:pre-line">${esc(r.gnames.join('\n')||'No names yet')}</p>`}
+  <p class="note" style="margin:0">${left>0?`${left} seat${left>1?'s':''} still without a name. `:''}${r.gasked?`Last asked ${fmtDT(r.gasked)}. `:''}${left>0?'A reminder goes out on its own every two weeks until the list is full.':''}</p>
+  ${edit?`<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" type="button" data-tix="save-names" data-id="${r.id}">Save Names</button>${left>0?`<button class="btn" type="button" data-tix="remind" data-id="${r.id}">Email a Reminder Now</button>`:''}${r.gtoken?`<button class="btn" type="button" data-tix="copy-guest" data-token="${esc(r.gtoken)}">Copy Their Guest Link</button>`:''}</div>`:''}</div>`}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-tix]');if(!b)return;const a=b.dataset.tix;
+ if(a==='seats'){tixSeatsForm();return}
+ if(a==='early'){tixEarly();return}
+ if(a==='copy-early'){toast(await copyTxt($('#tx-link').value,$('#tx-link'))?'Link copied':'Select the link and copy it',false);return}
+ if(a==='new-early'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? The old link will stop working';return}bbusy(b,true);try{TIX.data=await tixFn({action:'new-link'});tixEarly();toast('New link made')}catch(x){toast(x.message,true);bbusy(b,false)}return}
+ if(a==='copy-guest'){const u=`https://wearecalledtocare.com/dinner-guests?t=${b.dataset.token}`;toast(await copyTxt(u)?'Guest link copied':u);return}
+ const row=(DATA.dinner||[]).find(x=>x.id===b.dataset.id);if(!row)return;
+ if(a==='save-names'){bbusy(b,true);try{const o=await tixFn({action:'save-names',payment_id:row.id,names:$('#tx-names').value});row.gnames=o.names;const p=(DIN.payments||[]).find(x=>x.id===row.id);if(p)p.meta={...(p.meta||{}),guest_names:o.names.join('\n')};toast(`Saved ${o.names.length} of ${o.seats} names`);openRecord('dinner',row.id)}catch(x){toast(x.message,true);bbusy(b,false)}return}
+ if(a==='remind'){bbusy(b,true);try{const o=await tixFn({action:'remind',payment_id:row.id});if(o.sent){row.gasked=new Date();toast(`Reminder emailed to ${o.to}`);openRecord('dinner',row.id)}else{toast(o.reason||'The reminder could not be sent.',true);bbusy(b,false)}}catch(x){toast(x.message,true);bbusy(b,false)}}});
 function letterPanel(r,lv){const c=CONTACTS.get((DIN.payments||[]).find(p=>p.id===r.id)?.contact_id)||{};const hasAddr=c.street&&c.city&&c.zip;
  return`<div class="panel" style="padding:16px 18px;display:grid;gap:10px"><span class="label" style="color:var(--muted)">Thank-you letter</span>
   <p class="note" style="margin:0">${hasAddr?`Mails to ${esc(c.street)}, ${esc(c.city)}, ${esc(c.state)} ${esc(c.zip)}.`:'No mailing address on file yet. Add it to the contact, then print the letter.'}</p>
@@ -1389,6 +1433,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#layer').inne
 window.addEventListener('hashchange',()=>{if(!ME)return;const k=location.hash.slice(1);if(k&&k!==VIEW&&SECTIONS[k])go(k)});
 
 EM.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
+SEAT.init({$,esc,toast,layer,closeLayer,render,cById:id=>cById(id),get SEATS(){return SEATS},get SB(){return SB},get DIN(){return DIN},get CONTACTS(){return CONTACTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 CREW.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 BOARD.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 boot();

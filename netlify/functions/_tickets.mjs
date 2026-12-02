@@ -1,0 +1,49 @@
+// Charity Dinner seats: how many the room holds, how many are spoken for, and the private early-access link.
+//   seatCount()     everything that uses a seat: sponsors' seats, tickets and tables sold, seats held back, checkouts in progress
+//   earlyKey()      the code inside the early-access link (worked out from the database secret, never stored)
+//   buyerSeats()    what one buyer already has, for the early-access limit (one table, or up to 9 seats)
+import crypto from 'node:crypto';
+import { db, setting, env, dinnerYear, sponsorLevel, SITE_URL } from './_lib.mjs';
+
+export const SEATS_KEY = 'dinner_seats', EARLY_REV = 'dinner_early_rev';
+export const EARLY_MAX_SEATS = 9, TABLE_SEATS = 10;
+const whole = (v, d = 0) => { const n = v == null || v === '' ? NaN : Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : d; };
+export const cleanSeats = (s) => ({ total: whole(s && s.total, 320), held_seats: whole(s && s.held_seats), held_tables: whole(s && s.held_tables) });
+export const seatSettings = async () => cleanSeats(await setting(SEATS_KEY, null));
+
+export const earlyKey = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`dinner-early:${rev || 0}`).digest('hex').slice(0, 20);
+export async function earlyOk(k) {
+  if (!k || !env('SUPABASE_SERVICE_ROLE_KEY')) return false;
+  const a = Buffer.from(String(k)), b = Buffer.from(earlyKey(await setting(EARLY_REV, 0)));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+export const earlyUrl = async () => `${SITE_URL()}/?early=${earlyKey(await setting(EARLY_REV, 0))}#charity-dinner`;
+
+const COUNTS = ['Committed', 'Invoiced', 'Partially Paid', 'Paid in Full'];
+export const payYear = (p) => Number((String(p.description || '').match(/^(20\d\d) Charity Dinner/) || [])[1]) || 0;
+export const paySeats = (p) => Number((p.meta || {}).qty) || (p.purpose === 'table' ? TABLE_SEATS : 1);
+// Ticket and table payments for one dinner.
+export async function ticketPayments(DY, extra = '') {
+  return (await db(`payments?purpose=in.(tickets,table)${extra}&select=*`)).filter((p) => payYear(p) === DY);
+}
+
+export async function seatCount(DY) {
+  DY = DY || (await dinnerYear());
+  const s = await seatSettings();
+  const [sps, pays] = await Promise.all([db(`sponsorships?year=eq.${DY}&select=level,status`), ticketPayments(DY)]);
+  const sponsors = sps.filter((x) => COUNTS.includes(x.status)).reduce((n, x) => n + ((sponsorLevel(x.level) || {}).seats || 0), 0);
+  const sold = pays.filter((p) => p.status === 'succeeded').reduce((n, p) => n + paySeats(p), 0);
+  // Someone on the payment screen right now (last 15 minutes) keeps their seats while they finish. One buyer retrying counts once.
+  const fresh = new Map();
+  for (const p of pays) if (p.status === 'pending' && Date.now() - new Date(p.created_at).getTime() < 15 * 60e3) { const k = p.contact_id || p.id; fresh.set(k, Math.max(fresh.get(k) || 0, paySeats(p))); }
+  const pending = [...fresh.values()].reduce((a, b) => a + b, 0);
+  const held = s.held_seats + s.held_tables * TABLE_SEATS;
+  const left = Math.max(0, s.total - sponsors - sold - held - pending);
+  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + held - s.total) };
+}
+
+// Seats one person has already paid for at this dinner.
+export async function buyerSeats(contactId, DY) {
+  const mine = (await ticketPayments(DY, `&contact_id=eq.${contactId}&status=eq.succeeded`));
+  return { seats: mine.reduce((n, p) => n + paySeats(p), 0), table: mine.some((p) => p.purpose === 'table') };
+}

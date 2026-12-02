@@ -654,6 +654,11 @@ select:focus-visible{outline:3px solid rgba(226,25,122,.25);outline-offset:2px}
 select.one{background-image:none!important;pointer-events:none;padding-right:18px!important}
 html:not(.tickets-on) .tix-on{display:none!important}
 html.tickets-on .tix-off{display:none!important}
+html:not(.tix-early) .tix-early-on{display:none!important}
+#tickets .early-note{border-left:4px solid var(--pink);padding:4px 0 4px 16px;margin:0}
+#tickets .tix-left{font-weight:700;color:var(--pink);margin:0}
+html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #tickets .tix-left{color:#F0D58C}
+#tickets .pick[disabled]{opacity:.55;cursor:not-allowed}#tickets .pick[disabled]::after{content:none}
 #tickets .early{grid-column:1/-1;display:grid;gap:12px}
 .pill.soon{cursor:default;align-self:flex-start;margin-top:auto}
 .pill.soon::after{content:none}
@@ -1065,7 +1070,7 @@ html.tickets-on .tix-off{display:none!important}
 
   <section class="b-pink" id="tickets" style="padding-block:72px">
     <div class="wrap g2" style="align-items:center;gap:40px">
-      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Regular tickets go on sale December 15, 2026.</b></p></div>
+      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Regular tickets go on sale December 15, 2026.</b></p><p class="early-note tix-early-on"><b>Monthly partner early access.</b> Thank you for standing with these families every month. You can reserve one table of 10, or up to 9 seats, before tickets open to everyone on December 15.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
       <div class="g2" style="gap:20px">
         <div class="lab cap-hot tier"><div class="tier-top"><span class="label">Single Ticket</span><span class="price">$100</span></div><ul class="perks"><li>Dinner, auction, and program for one guest</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-hot pick tix-on" data-item="ticket" data-name="Dinner Ticket" data-price="100" data-qty="1">Buy Tickets</button></div>
         <div class="lab cap-navy tier"><div class="tier-top"><span class="label">Table of 10</span><span class="price">$1,000</span></div><ul class="perks"><li>Reserved table for 10 guests</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-navy pick tix-on" data-item="table" data-name="Table of 10" data-price="1000">Reserve a Table</button></div>
@@ -1946,7 +1951,9 @@ html.tickets-on .tix-off{display:none!important}
       check(){let bad=null;[...rows.children].forEach(r=>{const f=r.querySelector('[data-k=first]'),a=r.querySelector('[data-k=age]');const has=f.value.trim()||a.value;[f,a].forEach(x=>x.style.borderColor='');if(has&&!f.value.trim()){f.style.borderColor='var(--pink)';bad=bad||f}if(has&&!a.value){a.style.borderColor='var(--pink)';bad=bad||a}});return bad}}};
   C2C.oneOption=sel=>sel.classList.toggle('one',sel.options.length<=1);
   C2C.busy=(btn,on,txt)=>{if(!btn)return;if(on){btn.dataset.txt=btn.textContent;btn.textContent=txt||'Sending…';btn.disabled=true}else{btn.textContent=btn.dataset.txt||btn.textContent;btn.disabled=false}};
-  C2C.ready=fetch('/.netlify/functions/config').then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};if(c&&c.ticketsOn)document.documentElement.classList.add('tickets-on');return C2C.cfg;});
+  // ?early=<code> is the private early-access link for monthly partners: tickets before they open to everyone.
+  const EARLY=(new URLSearchParams(location.search).get('early')||'').slice(0,64);
+  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}return C2C.cfg;});
   // honeypot field on every form (people never see it; bots fill it in)
   document.querySelectorAll('form').forEach(f=>{if(!f.querySelector('.hp'))f.insertAdjacentHTML('beforeend','<input class="hp" name="c2c_hp_x7" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore aria-hidden="true">')});
   const hp=f=>(f.querySelector('.hp')||{}).value||'';
@@ -2047,6 +2054,7 @@ html.tickets-on .tix-off{display:none!important}
       $('coAmtLbl').textContent=isStand?'How Much Did Your Stand Raise?':isPartner&&!o.recurring?'Gift Amount':'Monthly Amount'; $('coAmtHint').hidden=true; $('co-amt').setAttribute('aria-label',(isPartner||isStand)&&!o.recurring?'Other amount':'Other monthly amount');
       $('coFreqWrap').hidden=!o.freq; document.querySelectorAll('[data-cofreq]').forEach(b=>b.classList.toggle('on',(b.dataset.cofreq==='monthly')===!!o.recurring));
       const isBasket=o.kind==='basket';
+      if(isTicket){const cf=C2C.cfg||{},lim=Math.max(1,Math.min(C2C.early?(cf.earlyMax||9):20,cf.seatsLeft==null?20:cf.seatsLeft)),q=$('co-qty');q.max=lim;if((+q.value||1)>lim)q.value=lim;}
       $('coQtyWrap').hidden=!isTicket; $('coDisplayWrap').hidden=isTicket||isTable||(isGift&&!isPartner&&!isStand); $('co-display').required=isPartner||!(isTicket||isTable||isGift||isBasket);
       const dl=$('coDisplayWrap').querySelector('.lbl'); dl.dataset.orig=dl.dataset.orig||dl.innerHTML;
       dl.innerHTML=isBasket?'Name to Show on the <span class="nw">Basket (optional)</span>':isPartner?'Business or Church <span class="nw">Name<span class="req">*</span></span>':isStand?'Who Ran the <span class="nw">Stand? (optional)</span>':dl.dataset.orig; $('co-display').placeholder=isBasket?'Leave blank to give quietly':isPartner?'Your business or church':isStand?'Kids\' first names, a family, or a group':'Company, family, or individual';
@@ -2061,6 +2069,12 @@ html.tickets-on .tix-off{display:none!important}
     };
     document.querySelectorAll('.pick').forEach(b=>b.addEventListener('click',()=>C2C.openCheckout({kind:b.dataset.item==='ticket'?'tickets':b.dataset.item==='table'?'table':'sponsorship',item:b.dataset.item,name:b.dataset.name,price:+b.dataset.price,qty:!!b.dataset.qty})));
     $('co-qty').addEventListener('input',upd);
+    // Seats left: say so when the room is nearly full, and switch the buttons off when it is full.
+    C2C.ready.then(c=>{const left=c&&c.seatsLeft; if(left==null) return; const n=$('tixLeft'), tk=document.querySelector('#tickets .pick[data-item="ticket"]'), tb=document.querySelector('#tickets .pick[data-item="table"]');
+      if(left<=0){[tk,tb].forEach(b=>{if(b){b.disabled=true;b.textContent='Sold Out';}}); n.textContent='The dinner is sold out. Email donations@wearecalledtocare.com to join the waiting list.'; n.hidden=false; return;}
+      if(left<10&&tb){tb.disabled=true;tb.textContent='No Full Tables Left';}
+      if(left<=40){n.textContent=left===1?'Only 1 seat left.':`Only ${left} seats left.`; n.hidden=false;}
+      if(C2C.early) setTimeout(()=>{const t=$('tickets'); if(t&&t.offsetParent) t.scrollIntoView({block:'start'});},400);});
     // Donor baskets (added by the committee in the Auction Admin)
     const givenTag=(b,style)=>`<span class="given-tag"${style||''}>${b.claimed?'CLAIMED':'GIVEN'}${b.givenBy?`<b>Thank you, ${esc(b.givenBy)}</b>`:'<b>Thank you!</b>'}</span>`;
     C2C.renderBaskets=function(){const list=((C2C.cfg&&C2C.cfg.baskets)||[]).filter(b=>!b.unlisted), sec=$('baskets'), nav=$('basketNav'); if(!sec) return;
@@ -2154,7 +2168,7 @@ html.tickets-on .tix-off{display:none!important}
       if(bad.length){$('coErr').textContent='Please fill in the fields marked in pink.'; bad[0].focus(); return false;}
       if(cur.min&&!(cur.price>=cur.min)){$('coErr').textContent=`Monthly partner gifts start at ${fmt(cur.min)} a month.`; $('co-amt').focus(); return false;}
       if(cur.choose&&!(cur.price>=5)){$('coErr').textContent='Enter an amount of $5 or more.'; $('co-amt').focus(); return false;} $('coErr').textContent=''; return true;}
-    const payload=provider=>({action:'start',provider,kind:cur.kind,item:cur.item,qty:+$('co-qty').value||1,amount:cur.price,recurring:!!cur.recurring,designation:cur.fund||'',partner:!!cur.partner,lemonade:!!cur.lemonade,
+    const payload=provider=>({action:'start',provider,kind:cur.kind,item:cur.item,early:C2C.early||'',qty:+$('co-qty').value||1,amount:cur.price,recurring:!!cur.recurring,designation:cur.fund||'',partner:!!cur.partner,lemonade:!!cur.lemonade,
       display_name:f.display_name.value,guests:f.guest_names.value,website:hp(f),t:C2C.t,contact:{first:f.first_name.value,last:f.last_name.value,email:f.email.value,phone:f.phone.value,street:f.street.value,city:f.city.value,state:f.state.value,zip:f.zip.value,...(cur.partner?{org:f.display_name.value}:{})}});
     function done(note){
       if(cur.kind==='basket'){ const bk=(C2C.cfg.baskets||[]).find(x=>x.id===cur.item); if(bk){bk.given=true;bk.givenBy=f.display_name.value.trim();} C2C.renderBaskets&&C2C.renderBaskets();
@@ -2162,7 +2176,7 @@ html.tickets-on .tix-off{display:none!important}
         $('coDoneNote').textContent=note||'Questions? Email donations@wearecalledtocare.com.'; step('done'); return; }
       const what=cur.kind==='donation'?`gift of ${fmt(total())}${cur.recurring?' each month':''}`:`${cur.name.toLowerCase()} (${fmt(total())})`;
       $('coDoneMsg').textContent=`Thank you, ${f.first_name.value}! Your ${what} is complete. A receipt is on its way to ${f.email.value}.`;
-      $('coDoneNote').textContent=note||'Questions? Email donations@wearecalledtocare.com.'; step('done');
+      $('coDoneNote').textContent=note||((cur.kind==='tickets'||cur.kind==='table')?(cur.kind==='table'||(+$('co-qty').value||1)>1?"Your receipt has a private link for your guests' names. Add the ones you know now and finish the rest later. ":'')+'Questions? Email donations@wearecalledtocare.com.':'Questions? Email donations@wearecalledtocare.com.'); step('done');
     }
     // Step 1 -> Step 2 (Stripe Payment Element: card, Apple Pay, Google Pay, bank)
     f.addEventListener('submit',async e=>{e.preventDefault(); if(!valid()) return;

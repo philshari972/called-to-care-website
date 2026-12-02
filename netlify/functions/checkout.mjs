@@ -4,6 +4,7 @@
 //   -> Stripe: { clientSecret, paymentId }  |  PayPal: { orderID, paymentId }
 //   { action:'capture', orderID }  (PayPal, after the buyer approves)
 // Prices are decided here on the server, never by the browser.
+import { seatCount, earlyOk, buyerSeats, EARLY_MAX_SEATS, TABLE_SEATS } from './_tickets.mjs';
 import { ticketsOpen, claimsOpen, longDate, CHECK_ADDRESS, sendEmail, emailShell, p, box, alertStaff, money as fmtMoney, esc, SITE_URL } from './_lib.mjs';
 import { db, setting, upsertContact, finalizePayment, json, fail, clean, isEmail, looksLikeBot, env, money,
   SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, dinnerYear } from './_lib.mjs';
@@ -64,10 +65,17 @@ async function price(b) {
     return { purpose: 'sponsorship', amount: lv.price, description: `${DY} Charity Dinner: ${lv.name}`, tags: [`Sponsor ${DY}`, 'Charity Dinner Sponsor'] };
   }
   if (b.kind === 'tickets' || b.kind === 'table') {
-    if (!(await ticketsOpen())) throw new Error('Dinner tickets go on sale December 15 at noon.');
-    if (b.kind === 'table') return { purpose: 'table', amount: TABLE_PRICE, description: `${DY} Charity Dinner: Table of 10`, qty: 10, tags: [`Dinner Guest ${DY}`] };
-    const qty = Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
-    return { purpose: 'tickets', amount: qty * TICKET_PRICE, description: `${DY} Charity Dinner: ${qty} ticket${qty > 1 ? 's' : ''}`, qty, tags: [`Dinner Guest ${DY}`] };
+    // Open to everyone from Dec 15 (or when staff open it). Before that, only the private early-access link works, with a limit per buyer.
+    const open = await ticketsOpen(); const early = !open && (await earlyOk(clean(b.early, 64)));
+    if (!open && !early) throw new Error('Dinner tickets go on sale December 15 at noon.');
+    const qty = b.kind === 'table' ? TABLE_SEATS : Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
+    if (early && b.kind !== 'table' && qty > EARLY_MAX_SEATS) throw new Error(`Early access is for one table of 10, or up to ${EARLY_MAX_SEATS} seats. Please choose ${EARLY_MAX_SEATS} or fewer seats, or reserve a table.`);
+    const { left } = await seatCount(DY);
+    if (left < qty) throw new Error(left <= 0 ? 'The dinner is sold out. Email donations@wearecalledtocare.com and we will add you to the waiting list.'
+      : b.kind === 'table' ? `There are not enough seats left for a full table. ${left} ${left === 1 ? 'seat is' : 'seats are'} left; you can buy ${left === 1 ? 'it' : 'them'} as single tickets.`
+      : `Only ${left} ${left === 1 ? 'seat is' : 'seats are'} left. Please choose ${left} or fewer.`);
+    if (b.kind === 'table') return { purpose: 'table', amount: TABLE_PRICE, description: `${DY} Charity Dinner: Table of 10`, qty, early, year: DY, tags: [`Dinner Guest ${DY}`] };
+    return { purpose: 'tickets', amount: qty * TICKET_PRICE, description: `${DY} Charity Dinner: ${qty} ticket${qty > 1 ? 's' : ''}`, qty, early, year: DY, tags: [`Dinner Guest ${DY}`] };
   }
   throw new Error('Unknown purchase.');
 }
@@ -115,7 +123,14 @@ export default async (req) => {
 
   try {
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
-    const meta = { item: b.item || b.kind, qty: item.qty, ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
+    if (item.early) {   // early access: one table, or up to 9 seats, for each buyer
+      const had = await buyerSeats(contactId, item.year);
+      if (had.table || had.seats >= TABLE_SEATS) return fail('You already have a table reserved through early access. Thank you! More seats open to everyone on December 15 at noon.');
+      if (item.purpose === 'table' && had.seats) return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'} through early access, which is limited to one table or up to ${EARLY_MAX_SEATS} seats. To switch to a full table, email donations@wearecalledtocare.com.`);
+      if (item.purpose === 'tickets' && had.seats + item.qty > EARLY_MAX_SEATS) { const more = EARLY_MAX_SEATS - had.seats;
+        return fail(more > 0 ? `You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'}. Early access allows up to ${EARLY_MAX_SEATS}, so you can add ${more} more.` : `You already have ${had.seats} seats, the most early access allows. More seats open to everyone on December 15 at noon.`); }
+    }
+    const meta = { item: b.item || b.kind, qty: item.qty, ...(item.early ? { early: true } : {}), ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
     const [pay] = await db('payments', { method: 'POST', prefer: 'return=representation', body: {
       provider: b.provider === 'paypal' ? 'paypal' : 'stripe', contact_id: contactId, purpose: item.purpose, description: item.description,
       designation: item.designation || '', amount: item.amount, recurring: !!item.recurring, status: 'pending', meta } });

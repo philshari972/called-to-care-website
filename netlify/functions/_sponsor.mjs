@@ -31,6 +31,34 @@ export async function askGuests(sp, { again = false } = {}) {
   return { sent: true, to: c.email, seats };
 }
 
+// ---------- ticket and table buyers ----------
+export const ticketGuestsUrl = (token) => `${SITE_URL()}/dinner-guests?t=${token}`;
+// Email a ticket or table buyer the private link for their guests' names. Returns { sent, reason }.
+export async function askTicketGuests(pay, { again = true } = {}) {
+  const meta = pay.meta || {}; const seats = Number(meta.qty) || (pay.purpose === 'table' ? 10 : 1);
+  if (pay.status !== 'succeeded') return { sent: false, reason: 'This purchase has not been paid.' };
+  let token = meta.guest_token;
+  if (!token) { token = globalThis.crypto.randomUUID(); await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { meta: { ...meta, guest_token: token } } }); }
+  const [c] = pay.contact_id ? await db(`contacts?id=eq.${pay.contact_id}&select=email,first_name,salutation`) : [];
+  if (!c || !isEmail(c.email)) return { sent: false, reason: 'There is no email address on file for this buyer.' };
+  const v = await letterValues().catch(() => ({})); const first = (c.salutation || c.first_name || '').trim() || 'Friend';
+  const have = nameList(meta.guest_names).length; const what = pay.purpose === 'table' ? 'table of 10' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`;
+  const year = (String(pay.description || '').match(/^(20\d\d)/) || [])[1] || '';
+  const html = emailShell({
+    preheader: have ? `We have ${have} of ${seats} names for your ${what}.` : `Tell us who is sitting in your ${what}.`,
+    heading: again ? 'A quick reminder: your dinner guests' : 'Who is joining you at the dinner?',
+    bodyHtml: p(`Hi ${esc(first)},`)
+      + p(`Thank you for reserving your <b>${esc(what)}</b> at our ${esc(year)} Charity Dinner &amp; Auction${v.dinner_date ? ` on <b>${esc(v.dinner_date)}</b>` : ''}.`)
+      + p(`So we can have name cards and seats ready, please tell us who is coming${have ? `. We have <b>${have} of ${seats}</b> names so far` : ''}. Count yourself if you are coming.`)
+      + btn(have ? 'Finish Your Guest List' : 'Add Your Guest Names', ticketGuestsUrl(token))
+      + p(`<span style="font-size:14px;color:#5E6B78">Not sure of everyone yet? Add the names you know and come back to the same link anytime to finish or change them. You can also just reply to this email.</span>`),
+    reason: "You're receiving this because you bought seats for the Charity Dinner & Auction.",
+  });
+  await sendEmail({ to: c.email, subject: again ? 'Reminder: your Charity Dinner guest names' : 'Your Charity Dinner guests: who is coming?', html, template: 'ticket-guests', contactId: pay.contact_id });
+  await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { meta: { ...meta, guest_token: token, guests_asked_at: new Date().toISOString(), guest_reminders: (Number(meta.guest_reminders) || 0) + 1 } } });
+  return { sent: true, to: c.email, seats, have };
+}
+
 // The thank-you letter for a sponsorship entered by staff. It reuses the payment letter with the sponsorship's own details.
 export async function sponsorLetter(sp, { again = false } = {}) {
   const lv = sponsorLevel(sp.level);

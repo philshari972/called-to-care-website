@@ -1,5 +1,6 @@
 // The private page a sponsor uses to tell us who is sitting in their seats:
 //   wearecalledtocare.com/sponsor-guests?t=<private code>
+// Ticket and table buyers use the same page at /dinner-guests?t=<private code> (the code is on their payment).
 //   GET  -> a short form with one box per seat, filled in with any names already saved
 //   POST -> saves the names (they can come back and change them) and lets staff know
 import { db, esc, alertStaff, sponsorLevel, SITE_URL, env } from './_lib.mjs';
@@ -26,28 +27,45 @@ button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:15px 30
 const reply = () => env('EMAIL_REPLY_TO', 'shari@wearecalledtocare.com');
 const notFound = () => page('Link not found', `<h1>This link didn't work.</h1><p>The link may be incomplete. Reply to the email we sent you, or write to <a href="mailto:${esc(reply())}">${esc(reply())}</a>, and we'll take care of your guest list.</p>`, 404);
 
+// Whose seats this link is for: a sponsorship, or a ticket/table purchase.
+async function holder(t) {
+  let sp; try { [sp] = await db(`sponsorships?guest_token=eq.${t}&select=*`); } catch { sp = null; }
+  if (sp) { const lv = sponsorLevel(sp.level);
+    return { who: sp.sponsor_name || 'A sponsor', year: sp.year, seats: lv ? lv.seats : 0, names: nameList(sp.guest_names), level: sp.level,
+      intro: lv ? `${esc(sp.sponsor_name || 'Your sponsorship')}: your <b>${esc(lv.name)}</b> sponsorship includes <b>${esc(lv.seating)}</b>` : '', tag: `${sp.year} ${sp.level}`, admin: '#sponsors',
+      save: (names) => db(`sponsorships?id=eq.${sp.id}`, { method: 'PATCH', body: { guest_names: names.join('\n'), guests_at: new Date().toISOString() } }) }; }
+  let pay; try { [pay] = await db(`payments?meta->>guest_token=eq.${t}&select=*`); } catch { pay = null; }
+  if (!pay || pay.status !== 'succeeded' || !['tickets', 'table'].includes(pay.purpose)) return null;
+  const meta = pay.meta || {}; const seats = Number(meta.qty) || (pay.purpose === 'table' ? 10 : 1);
+  const what = pay.purpose === 'table' ? 'a table for 10 guests' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`;
+  return { who: meta.name || 'A guest', year: (String(pay.description || '').match(/^(20\d\d)/) || [])[1] || '', seats, names: nameList(meta.guest_names), ticket: true,
+    intro: `${esc(meta.name || 'Your purchase')}: you reserved <b>${esc(what)}</b>`, tag: pay.purpose === 'table' ? 'table of 10' : `${seats} ${seats === 1 ? 'ticket' : 'tickets'}`, admin: '#dinner',
+    save: (names) => db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { meta: { ...meta, guest_names: names.join('\n'), guests_at: new Date().toISOString() } } }) };
+}
+
 export default async (req) => {
   const u = new URL(req.url); const t = u.searchParams.get('t') || '';
   if (!UUID.test(t)) return notFound();
-  let sp; try { [sp] = await db(`sponsorships?guest_token=eq.${t}&select=*`); } catch { sp = null; }
-  if (!sp) return notFound();
-  const lv = sponsorLevel(sp.level); const seats = lv ? lv.seats : 0;
-  if (!seats) return page('Your sponsorship', `<h1>Thank you for sponsoring.</h1><p>Your ${esc(sp.level)} sponsorship does not include reserved dinner seats, so there is no guest list to fill in. Questions? Write to <a href="mailto:${esc(reply())}">${esc(reply())}</a>.</p>`);
-  let names = nameList(sp.guest_names); let saved = false;
+  const h = await holder(t);
+  if (!h) return notFound();
+  const seats = h.seats;
+  if (!seats) return page('Your sponsorship', `<h1>Thank you for sponsoring.</h1><p>Your ${esc(h.level)} sponsorship does not include reserved dinner seats, so there is no guest list to fill in. Questions? Write to <a href="mailto:${esc(reply())}">${esc(reply())}</a>.</p>`);
+  let names = h.names; let saved = false;
   if (req.method === 'POST') {
     const form = new URLSearchParams(await req.text().catch(() => ''));
     names = nameList(form.getAll('guest').join('\n')).slice(0, seats);
-    const was = nameList(sp.guest_names).join('\n');
-    await db(`sponsorships?id=eq.${sp.id}`, { method: 'PATCH', body: { guest_names: names.join('\n'), guests_at: new Date().toISOString() } });
+    const was = h.names.join('\n');
+    await h.save(names);
     saved = true;
-    if (names.join('\n') !== was) await alertStaff(`Guest names from ${sp.sponsor_name || 'a sponsor'}: ${names.length} of ${seats}`,
-      [`${esc(sp.sponsor_name || 'A sponsor')} (${esc(String(sp.year))} ${esc(sp.level)}) ${was ? 'updated' : 'sent'} their dinner guests:`, names.length ? names.map(esc).join('<br>') : '<i>No names yet</i>'], `${SITE_URL()}/admin/?dashboard=1#sponsors`).catch(() => {});
+    if (names.join('\n') !== was) await alertStaff(`Guest names from ${h.who}: ${names.length} of ${seats}`,
+      [`${esc(h.who)} (${esc(h.tag)}) ${was ? 'updated' : 'sent'} their dinner guests:`, names.length ? names.map(esc).join('<br>') : '<i>No names yet</i>'], `${SITE_URL()}/admin/?dashboard=1${h.admin}`).catch(() => {});
   }
   const v = await letterValues().catch(() => ({})); const left = seats - names.length;
+  const path = h.ticket ? '/dinner-guests' : '/sponsor-guests';
   const boxes = Array.from({ length: seats }, (_, i) => `<li><span aria-hidden="true">${i + 1}</span><div><label class="sr" for="g${i}">Guest ${i + 1}</label><input id="g${i}" name="guest" value="${esc(names[i] || '')}" placeholder="First and last name" autocomplete="off" maxlength="80"></div></li>`).join('');
-  return page('Your dinner guests', `<p class="eyebrow">${esc(String(sp.year))} Charity Dinner &amp; Auction</p><h1>Who is joining <i>you?</i></h1>
+  return page('Your dinner guests', `<p class="eyebrow">${esc(String(h.year))} Charity Dinner &amp; Auction</p><h1>Who is joining <i>you?</i></h1>
 ${saved ? `<p class="ok" role="status">Saved. ${left > 0 ? `You have ${left} more ${left === 1 ? 'seat' : 'seats'} to fill whenever you're ready.` : 'Your guest list is complete. Thank you!'}</p>` : ''}
-<p>${esc(sp.sponsor_name || 'Your sponsorship')}: your <b>${esc(lv.name)}</b> sponsorship includes <b>${esc(lv.seating)}</b>${v.dinner_date ? ` on ${esc(v.dinner_date)}` : ''}. Count yourself if you're coming.</p>
-<form method="post" action="/sponsor-guests?t=${t}"><ol>${boxes}</ol><button type="submit">${names.length ? 'Save Changes' : 'Save Guest Names'}</button></form>
+<p>${h.intro}${v.dinner_date ? ` on ${esc(v.dinner_date)}` : ''}. Count yourself if you're coming.</p>
+<form method="post" action="${path}?t=${t}"><ol>${boxes}</ol><button type="submit">${names.length ? 'Save Changes' : 'Save Guest Names'}</button></form>
 <p class="note" style="margin:18px 0 0">Don't know everyone yet? Save the names you have and come back to this same link anytime.</p>`);
 };

@@ -1,0 +1,74 @@
+// Tickets & Tables in the admin (needs a staff member with access to Tickets & Tables; changes need edit access):
+//   POST { action: 'summary' }                                     -> seats in the room, sponsors' seats, sold, held back, left; the early-access link for editors
+//   POST { action: 'save-seats', total, held_seats, held_tables }  -> change the room size or the seats held back
+//   POST { action: 'new-link' }                                    -> a new early-access link (the old one stops working at once)
+//   POST { action: 'remind', payment_id }                          -> email that buyer their guest-names link
+//   POST { action: 'save-names', payment_id, names }               -> staff type in guest names for a buyer
+//   POST { action: 'seating' }                                     -> the seating chart: tables, who sits where, people added by hand
+//   POST { action: 'seating-ops', ops: [...] }                     -> small changes to the chart, applied to the latest saved copy so two people can work at once:
+//        ['seat', personKey, table|null]  ['table', n, {label, cap}]  ['count', n]  ['manual', {id, name, seats, names}]  ['unmanual', id]
+import { db, json, fail, staffLevel, setting, ticketsOpen, TICKETS_OPEN_AT, dinnerYear, clean } from './_lib.mjs';
+import { seatCount, cleanSeats, earlyUrl, SEATS_KEY, EARLY_REV, paySeats } from './_tickets.mjs';
+import { askTicketGuests, nameList } from './_sponsor.mjs';
+
+const put = (key, value) => db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key, value } });
+async function summary(lv) { const open = await ticketsOpen();
+  return { ok: true, seats: await seatCount(), open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
+
+// ---------- seating chart ----------
+// Kept as one small record per dinner in settings. A person's key is <party>:<seat number>: sp:<sponsorship id>:0, tk:<payment id>:3, mn:<hand-added id>:1.
+export const FLOOR_TABLES = 31;   // the room's printed chart; more can be added
+const seatingKey = (y) => `dinner_seating_${y}`;
+const PERSON = /^(sp|tk|mn):[0-9a-f-]{6,40}:\d{1,2}$/i;
+const int = (v) => (Number.isInteger(Number(v)) ? Number(v) : NaN);
+export function cleanSeating(S) { S = S && typeof S === 'object' ? S : {};
+  return { count: Math.max(1, Math.min(80, int(S.count) || FLOOR_TABLES)), tables: S.tables && typeof S.tables === 'object' ? S.tables : {}, seats: S.seats && typeof S.seats === 'object' ? S.seats : {}, manual: Array.isArray(S.manual) ? S.manual : [] }; }
+export function applySeatingOps(S, ops) {
+  S = cleanSeating(S);
+  for (const op of [].concat(ops || []).slice(0, 500)) {
+    if (!Array.isArray(op)) continue; const [kind, a, b] = op;
+    if (kind === 'seat' && PERSON.test(String(a))) { const t = int(b); if (b == null || b === '') delete S.seats[a]; else if (t >= 1 && t <= S.count) S.seats[a] = t; }
+    else if (kind === 'table' && int(a) >= 1 && int(a) <= S.count && b && typeof b === 'object') { const cap = int(b.cap);
+      S.tables[int(a)] = { label: clean(b.label, 40), cap: cap >= 1 && cap <= 30 ? cap : 10 }; }
+    else if (kind === 'count' && int(a) >= 1 && int(a) <= 80) { S.count = int(a);
+      for (const k of Object.keys(S.seats)) if (S.seats[k] > S.count) delete S.seats[k];
+      for (const k of Object.keys(S.tables)) if (Number(k) > S.count) delete S.tables[k]; }
+    else if (kind === 'manual' && a && typeof a === 'object' && /^[0-9a-f-]{6,40}$/i.test(String(a.id || '')) && clean(a.name, 80)) {
+      const seats = Math.max(1, Math.min(30, int(a.seats) || 1)); const row = { id: String(a.id), name: clean(a.name, 80), seats, names: [].concat(a.names || []).map((x) => clean(x, 80)).filter(Boolean).slice(0, seats) };
+      const i = S.manual.findIndex((m) => m.id === row.id); if (i >= 0) S.manual[i] = row; else if (S.manual.length < 300) S.manual.push(row);
+      for (const k of Object.keys(S.seats)) if (k.startsWith(`mn:${row.id}:`) && Number(k.split(':')[2]) >= seats) delete S.seats[k]; }
+    else if (kind === 'unmanual' && typeof a === 'string') { S.manual = S.manual.filter((m) => m.id !== a); for (const k of Object.keys(S.seats)) if (k.startsWith(`mn:${a}:`)) delete S.seats[k]; }
+  }
+  return S;
+}
+
+export default async (req) => {
+  if (req.method !== 'POST') return fail('Use POST', 405);
+  let b; try { b = await req.json(); } catch { return fail('Invalid request'); }
+  const lv = await staffLevel(req, 'dinner');
+  if (lv < 1) return fail('You need access to Tickets & Tables.', 403);
+  try {
+    if (b.action === 'summary') return json(await summary(lv));
+    if (b.action === 'seating' || b.action === 'seating-ops') { const year = await dinnerYear(); let S = cleanSeating(await setting(seatingKey(year), null));
+      if (b.action === 'seating-ops') { if (lv < 3) return fail('You need edit access to Tickets & Tables.', 403); S = applySeatingOps(S, b.ops); await put(seatingKey(year), S); }
+      return json({ ok: true, year, seating: S }); }
+    if (lv < 3) return fail('You need edit access to Tickets & Tables.', 403);
+    if (b.action === 'save-seats') {
+      const n = (v) => Number(v); if (![b.total, b.held_seats, b.held_tables].every((v) => Number.isInteger(n(v)) && n(v) >= 0 && n(v) <= 5000)) return fail('Please enter whole numbers.');
+      if (n(b.total) < 1) return fail('The room needs at least one seat.');
+      await put(SEATS_KEY, cleanSeats(b)); return json(await summary(lv));
+    }
+    if (b.action === 'new-link') { await put(EARLY_REV, (Number(await setting(EARLY_REV, 0)) || 0) + 1); return json(await summary(lv)); }
+    if (b.action === 'remind' || b.action === 'save-names') {
+      if (!/^[0-9a-f-]{36}$/i.test(b.payment_id || '')) return fail('Unknown purchase');
+      const [pay] = await db(`payments?id=eq.${b.payment_id}&select=*`);
+      if (!pay || !['tickets', 'table'].includes(pay.purpose)) return fail('Purchase not found', 404);
+      if (b.action === 'remind') return json({ ok: true, ...(await askTicketGuests(pay, { again: true })) });
+      const names = nameList(b.names).slice(0, paySeats(pay));
+      const meta = { ...(pay.meta || {}), guest_names: names.join('\n'), guests_at: new Date().toISOString() };
+      await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { meta } });
+      return json({ ok: true, names, seats: paySeats(pay) });
+    }
+    return fail('Unknown request');
+  } catch (e) { console.error('dinner tickets', e.message); return fail('That did not work just now. Please try again.', 500); }
+};

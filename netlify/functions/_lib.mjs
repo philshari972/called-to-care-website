@@ -193,7 +193,7 @@ export async function alertStaff(subject, lines, link, { skip = [], also = [] } 
 // Idempotent: does nothing if this payment was already finalized.
 export async function finalizePayment(payment, { method } = {}) {
   if (!payment || payment.status === 'succeeded' && payment.receipt_sent_at) return;
-  const meta = payment.meta || {};
+  const meta = { ...(payment.meta || {}) }; let guestLink = null;
   const receipt = payment.receipt_no || (await rpc('next_receipt'));
   await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { status: 'succeeded', paid_at: new Date().toISOString(), receipt_no: receipt, ...(method ? { method } : {}) } });
 
@@ -216,9 +216,21 @@ export async function finalizePayment(payment, { method } = {}) {
     } catch (e) { console.error('sponsor guests', e.message); }
   }
   if ((payment.purpose === 'tickets' || payment.purpose === 'table') && payment.contact_id) {
+    const seats = Number(meta.qty || (payment.purpose === 'table' ? 10 : 1));
+    // Someone who buys twice has all their seats counted, not just the latest purchase.
+    let all = seats, anyTable = payment.purpose === 'table';
+    try { const T = await import('./_tickets.mjs'); const had = await T.ticketPayments(DY, `&contact_id=eq.${payment.contact_id}&status=eq.succeeded`);
+      all = had.filter((x) => x.id !== payment.id).reduce((n, x) => n + T.paySeats(x), seats); anyTable = anyTable || had.some((x) => x.purpose === 'table'); } catch (e) { console.error('seat total', e.message); }
     await db('attendance?on_conflict=contact_id,year', { method: 'POST', prefer: 'resolution=merge-duplicates', body: {
-      contact_id: payment.contact_id, year: DY, present: false, ticket_type: payment.purpose === 'table' ? 'Table of 10' : 'Tickets',
-      guests: Number(meta.qty || (payment.purpose === 'table' ? 10 : 1)), source: 'Website' } });
+      contact_id: payment.contact_id, year: DY, present: false, ticket_type: anyTable ? 'Table of 10' : 'Tickets', guests: all, source: 'Website' } });
+    // Their private page for guest names: keep any names typed at checkout; one ticket is assumed to be the buyer.
+    try {
+      const S = await import('./_sponsor.mjs'); let names = S.nameList(String(meta.guests || '').replace(/\s*[,;]\s*/g, '\n')).slice(0, seats);
+      if (!names.length && seats === 1 && meta.name) names = [String(meta.name).trim()];
+      Object.assign(meta, { guest_token: meta.guest_token || globalThis.crypto.randomUUID(), guest_names: names.join('\n'), guests_asked_at: new Date().toISOString() });
+      await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { meta } });
+      guestLink = { url: S.ticketGuestsUrl(meta.guest_token), have: names.length, seats };
+    } catch (e) { console.error('ticket guests', e.message); }
   }
   if (meta.basket_id) {   // a donor basket: mark it given on the Charity Dinner page
     await db(`baskets?id=eq.${meta.basket_id}`, { method: 'PATCH', body: { claimed_at: new Date().toISOString(), claimed_payment: payment.id,
@@ -238,6 +250,9 @@ export async function finalizePayment(payment, { method } = {}) {
                : payment.purpose === 'donation' ? 'Your gift goes straight to work for foster and adoptive families. We are so grateful you are in this with us.'
                : payment.purpose === 'sponsorship' ? `Thank you for sponsoring the ${DY} Charity Dinner &amp; Auction. Shari will be in touch about your signage and program listing.`
                : `You're all set for the ${DY} Charity Dinner &amp; Auction. We can't wait to see you.`)
+        + (guestLink ? (guestLink.have >= guestLink.seats
+            ? p(`We have ${guestLink.seats === 1 ? 'your name' : `all ${guestLink.seats} names`} for your ${guestLink.seats === 1 ? 'seat' : 'seats'}. Need to change one? <a href="${guestLink.url}" style="color:#1E5F82;">Update your guest list</a> anytime.`)
+            : p(`<b>One more thing:</b> please tell us who is sitting in your ${guestLink.seats} seats${guestLink.have ? ` (we have ${guestLink.have} so far)` : ''}. Add the names you know now and come back to the same link anytime to finish. There's no rush.`) + btn(guestLink.have ? 'Finish Your Guest List' : 'Add Your Guest Names', guestLink.url)) : '')
         + box([['For', esc(what)], ['Amount', money(payment.amount)], ['Date', new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })], ['Paid with', esc(method || payment.method || payment.provider)], ['Receipt #', esc(receipt)]])
         + `<p style="margin:0;font-size:12px;line-height:18px;color:${MUTED};">${esc(org.legal_name)} is a 501(c)(3) nonprofit, EIN ${esc(org.ein)}. ${goods} Please keep this receipt for your tax records.</p>`,
       reason: 'You are receiving this receipt because you made a payment to We Are Called to Care.',

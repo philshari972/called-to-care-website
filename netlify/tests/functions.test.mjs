@@ -14,7 +14,7 @@ let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
     if (['select', 'limit', 'order', 'on_conflict'].includes(k)) continue;
-    const [op, ...rest] = v.split('.'); const val = rest.join('.'); const cell = row[k];
+    const [op, ...rest] = v.split('.'); const val = rest.join('.'); const cell = k.includes('->>') ? (row[k.split('->>')[0]] || {})[k.split('->>')[1]] : row[k];
     if (op === 'eq' && String(cell) !== val) return false;
     if (op === 'neq' && String(cell) === val) return false;
     if (op === 'ilike' && String(cell ?? '').toLowerCase() !== val.toLowerCase()) return false;
@@ -181,6 +181,84 @@ ok(sent.some((e) => e.to[0] === 'bo@x.com' && /receipt/i.test(e.subject) && e.ht
   r = await (await sp({ action: 'kickoff', sponsorship_id: ruby.id, letter: false })).json(); ok(r.ok && !r.letter && r.guests.sent === false && /does not come with dinner seats/.test(r.guests.reason), 'a level with no seats explains why nobody was asked');
   delete leg.guest_token; r = await (await sp({ action: 'ask-guests', sponsorship_id: leg.id })).json(); ok(r.guests.sent === false && /sponsor-guests\.sql/.test(r.guests.reason), 'before the SQL is run, staff are told to run it');
   T.sponsorships.splice(T.sponsorships.indexOf(leg), 1); T.sponsorships.splice(T.sponsorships.indexOf(ruby), 1);
+}
+console.log('dinner tickets: seats, early access, guest names');
+{ const dt = (await import('../functions/dinner-tickets.mjs')).default; const config = (await import('../functions/config.mjs')).default; const guests = (await import('../functions/sponsor-guests.mjs')).default;
+  const { run: remind } = await import('../functions/dinner-guest-reminders.mjs');
+  const st = async (body, auth = 'Bearer staff-jwt') => { const x = await dt(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(body) })); return { status: x.status, ...(await x.json()) }; };
+  const who = (n) => ({ first: n, last: 'Buyer', email: `${n.toLowerCase()}@tix.com`, street: '1 Main St', city: 'Plano', state: 'IL', zip: '60545' });
+  const buy = async (n, kind, qty, early, extra = {}) => { const x = await post(checkout, { kind, item: kind === 'table' ? 'table' : 'ticket', qty, provider: 'stripe', early, contact: who(n), ...extra }); return { status: x.status, ...(await x.json()) }; };
+  const paid = async (o) => { const pay = T.payments.find((x) => x.id === o.paymentId); const e = JSON.stringify({ type: 'payment_intent.succeeded', data: { object: { id: pay.provider_id, metadata: { c2c_payment_id: pay.id } } } });
+    await webhook(new Request('https://x/', { method: 'POST', body: e, headers: { 'stripe-signature': sig(e) } })); return pay; };
+  const p0 = T.payments.length, c0 = T.contacts.length, a0 = T.attendance.length;
+  ok((await st({ action: 'summary' }, '')).status === 403, 'the seat count needs a staff sign-in');
+  let v = await st({ action: 'summary' }, 'Bearer viewer-jwt'); ok(v.ok && v.seats.total === 320 && !v.earlyUrl && v.open === false, 'the room starts at 320 seats; view-only staff see the count but not the early-access link');
+  ok((await st({ action: 'save-seats', total: 30, held_tables: 1, held_seats: 2 }, 'Bearer viewer-jwt')).status === 403 && (await st({ action: 'save-seats', total: 30.5, held_tables: 1, held_seats: 2 })).status === 400, 'only editors change the seats, and only to whole numbers');
+  const base = v.seats.sponsors + v.seats.sold;
+  v = await st({ action: 'save-seats', total: 30 + base, held_tables: 1, held_seats: 2 }); ok(v.seats.held === 12 && v.seats.left === 18 && v.seats.tablesLeft === 1 && /\?early=[0-9a-f]{20}#charity-dinner$/.test(v.earlyUrl), 'held tables and seats come out of what is left to sell');
+  const leg = { id: uid(), contact_id: uid(), year: 2027, sponsor_name: 'Big Co', level: 'Legacy', status: 'Committed', amount: 15000 }; const asked = { id: uid(), contact_id: uid(), year: 2027, sponsor_name: 'Maybe Co', level: 'Gold', status: 'Asked', amount: 10000 }; T.sponsorships.push(leg, asked);
+  v = await st({ action: 'summary' }); ok(v.seats.sponsors === base - v.seats.sold + 10 && v.seats.left === 8, "a committed sponsor's 10 seats come out of the room; a sponsor who was only asked does not count");
+  const key = new URL(v.earlyUrl).searchParams.get('early');
+  let cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); ok(cfg.ticketsOn === false && cfg.early === false && cfg.seatsLeft === null, 'the public page keeps tickets closed without the link');
+  cfg = await (await config(new Request('https://x/.netlify/functions/config?early=wrong'))).json(); ok(cfg.early === false, 'a wrong early-access code opens nothing');
+  cfg = await (await config(new Request('https://x/.netlify/functions/config?early=' + key))).json(); ok(cfg.early === true && cfg.seatsLeft === 8 && cfg.earlyMax === 9, 'the early-access link opens tickets and shows the seats left');
+  let o = await buy('Ann', 'tickets', 2); ok(o.status === 400 && /December 15/.test(o.error), 'without the link, tickets stay closed until Dec 15');
+  o = await buy('Ann', 'tickets', 2, 'wrong'); ok(o.status === 400, 'a wrong code cannot buy');
+  o = await buy('Ann', 'tickets', 10, key); ok(o.status === 400 && /up to 9 seats/.test(o.error), 'early access stops at 9 single seats');
+  o = await buy('Ann', 'table', 1, key); ok(o.status === 400 && /not enough seats left for a full table\. 8 seats are left/.test(o.error), 'a table cannot be sold when fewer than 10 seats are left');
+  o = await buy('Ann', 'tickets', 9, key); ok(o.status === 400 && /Only 8 seats are left/.test(o.error), 'nobody can buy more seats than are left');
+  o = await buy('Ann', 'tickets', 3, key, { guests: 'Ann Buyer' }); ok(o.ok && o.clientSecret, 'three seats can be bought through the link');
+  v = await st({ action: 'summary' }); ok(v.seats.pending === 3 && v.seats.left === 5, 'seats are kept for a buyer while they are on the payment screen');
+  const n0 = sent.length; const annPay = await paid(o); v = await st({ action: 'summary' });
+  ok(annPay.status === 'succeeded' && v.seats.sold === 3 && v.seats.pending === 0 && v.seats.left === 5, 'once paid, the seats count as sold');
+  const rc = sent.slice(n0).find((e) => e.to[0] === 'ann@tix.com' && /receipt/i.test(e.subject));
+  ok(/^[0-9a-f-]{36}$/.test(annPay.meta.guest_token) && annPay.meta.guest_names === 'Ann Buyer' && annPay.meta.early === true && rc && rc.html.includes(`/dinner-guests?t=${annPay.meta.guest_token}`) && /we have 1 so far/.test(rc.html) && /Finish Your Guest List/.test(rc.html), 'the receipt carries a private link for guest names and keeps the name typed at checkout');
+  ok(T.attendance.find((x) => x.contact_id === annPay.contact_id).guests === 3, 'the buyer shows up in the guest list with 3 seats');
+  await st({ action: 'save-seats', total: 200 + base, held_tables: 1, held_seats: 2 });
+  o = await buy('Ann', 'tickets', 7, key); ok(o.status === 400 && /already have 3 seats.*add 6 more/.test(o.error), 'a second early purchase cannot take the buyer past 9 seats');
+  o = await buy('Ann', 'table', 1, key); ok(o.status === 400 && /already have 3 seats/.test(o.error), 'seats plus a table is more than early access allows');
+  o = await buy('Ann', 'tickets', 2, key); ok(o.ok, 'the same buyer can add seats up to the limit'); const ann2 = await paid(o);
+  ok(T.attendance.find((x) => x.contact_id === annPay.contact_id).guests === 5, 'a second purchase adds to their seats instead of replacing them');
+  o = await buy('Cal', 'table', 1, key); ok(o.ok, 'a table can be reserved through the link'); const calPay = await paid(o);
+  o = await buy('Cal', 'table', 1, key); ok(o.status === 400 && /already have a table/.test(o.error), 'one table for each early-access buyer');
+  o = await buy('Cal', 'tickets', 1, key); ok(o.status === 400 && /already have a table/.test(o.error), 'and no extra seats on top of the table');
+  const m0 = sent.length; o = await buy('Dee', 'tickets', 1, key); const deePay = await paid(o); const rd = sent.slice(m0).find((e) => e.to[0] === 'dee@tix.com');
+  ok(deePay.meta.guest_names === 'Dee Buyer' && /We have your name/.test(rd.html) && !/Add Your Guest Names/.test(rd.html), 'one ticket is assumed to be for the buyer, with a link to change the name');
+  // the guest-names page
+  const gurl = 'https://x/dinner-guests?t=' + calPay.meta.guest_token; let pg = await guests(new Request(gurl)); let html = await pg.text();
+  ok(pg.status === 200 && (html.match(/name="guest"/g) || []).length === 10 && html.includes('a table for 10 guests') && html.includes('action="/dinner-guests?t='), 'a table buyer gets a page with 10 name boxes');
+  ok((await guests(new Request('https://x/dinner-guests?t=' + uid()))).status === 404, 'a wrong guest link shows nothing');
+  const s0 = sent.length; pg = await guests(new Request(gurl, { method: 'POST', body: new URLSearchParams([['guest', 'Cal Buyer'], ['guest', ''], ['guest', 'Jo Diaz']]).toString() })); html = await pg.text();
+  ok(calPay.meta.guest_names === 'Cal Buyer\nJo Diaz' && /8 more seats to fill/.test(html) && html.includes('value="Jo Diaz"') && sent.slice(s0).some((e) => /Guest names from Cal Buyer: 2 of 10/.test(e.subject)), 'they can save some names now, finish later, and staff are told');
+  // staff: names and reminders
+  ok((await st({ action: 'save-names', payment_id: ann2.id, names: 'x' }, 'Bearer viewer-jwt')).status === 403, 'view-only staff cannot change guest names');
+  v = await st({ action: 'save-names', payment_id: ann2.id, names: 'Bea Lee\n\n Tom  Lee \nExtra Person' }); ok(v.ok && v.names.join('|') === 'Bea Lee|Tom Lee' && ann2.meta.guest_names === 'Bea Lee\nTom Lee', 'staff can type in names, never more than the seats bought');
+  const r0 = sent.length; v = await st({ action: 'remind', payment_id: annPay.id }); const rm = sent.slice(r0)[0];
+  ok(v.sent && rm.to[0] === 'ann@tix.com' && /Reminder/.test(rm.subject) && rm.html.includes('1 of 3') && rm.html.includes(annPay.meta.guest_token) && annPay.meta.guest_reminders === 1, 'staff can email a reminder with the private link at any time');
+  let auto = await remind(new Date()); ok(auto.length === 0, 'no automatic reminder inside two weeks');
+  auto = await remind(new Date(Date.now() + 15 * 864e5)); ok(auto.sort().join() === 'ann@tix.com,cal@tix.com', 'after two weeks, only buyers with empty seats are reminded');
+  ok((await remind(new Date(Date.now() + 13 * 864e5))).length === 0 && (await remind(new Date(Date.now() + 15 * 864e5))).length === 2, 'and then not again until another two weeks pass');
+  T.events.push({ id: uid(), kind: 'dinner', starts_at: '2027-03-13T23:00:00Z' }); ok((await remind(new Date('2027-03-20T15:00:00Z'))).length === 0, 'reminders stop once the dinner is over'); T.events.pop();
+  // the seating chart
+  v = await st({ action: 'seating' }, 'Bearer viewer-jwt'); ok(v.ok && v.year === 2027 && v.seating.count === 31 && !Object.keys(v.seating.seats).length, 'the seating chart starts with the 31 tables on the printed chart and nobody seated');
+  ok((await st({ action: 'seating-ops', ops: [['seat', `tk:${calPay.id}:0`, 6]] }, 'Bearer viewer-jwt')).status === 403, 'view-only staff cannot move people');
+  v = await st({ action: 'seating-ops', ops: [['seat', `tk:${calPay.id}:0`, 6], ['seat', `tk:${calPay.id}:1`, 6], ['seat', `sp:${leg.id}:0`, 7], ['seat', 'tk:bad key', 6], ['seat', `tk:${calPay.id}:2`, 99], ['table', 6, { label: ' Chapman ', cap: 12 }], ['table', 7, { label: 'Village Table', cap: 'lots' }]] });
+  ok(v.seating.seats[`tk:${calPay.id}:0`] === 6 && v.seating.seats[`sp:${leg.id}:0`] === 7 && Object.keys(v.seating.seats).length === 3 && v.seating.tables[6].label === 'Chapman' && v.seating.tables[6].cap === 12 && v.seating.tables[7].cap === 10, 'people are seated at tables, tables can be named and sized, and nonsense is ignored');
+  v = await st({ action: 'seating-ops', ops: [['seat', `tk:${calPay.id}:0`, 12], ['seat', `tk:${calPay.id}:1`, null]] }); ok(v.seating.seats[`tk:${calPay.id}:0`] === 12 && !(`tk:${calPay.id}:1` in v.seating.seats) && v.seating.seats[`sp:${leg.id}:0`] === 7, 'one person can be moved or unseated without touching anyone else');
+  const mid = uid(); v = await st({ action: 'seating-ops', ops: [['manual', { id: mid, name: 'Staff Table', seats: 3, names: ['Pat Doe', '', 'Sam Roe'] }], ['seat', `mn:${mid}:2`, 32], ['count', 32], ['seat', `mn:${mid}:2`, 32], ['seat', `mn:${mid}:0`, 1]] });
+  ok(v.seating.manual[0].names.join('|') === 'Pat Doe|Sam Roe' && v.seating.count === 32 && v.seating.seats[`mn:${mid}:2`] === 32, 'people can be added by hand, and a table can be added to the room');
+  v = await st({ action: 'seating-ops', ops: [['manual', { id: mid, name: 'Staff Table', seats: 2, names: ['Pat Doe'] }], ['count', 31]] }); ok(!(`mn:${mid}:2` in v.seating.seats) && v.seating.seats[`mn:${mid}:0`] === 1 && v.seating.count === 31, 'removing a table or a seat unseats only the people who were there');
+  v = await st({ action: 'seating-ops', ops: [['unmanual', mid]] }); ok(!v.seating.manual.length && !(`mn:${mid}:0` in v.seating.seats) && (await st({ action: 'seating' })).seating.seats[`sp:${leg.id}:0`] === 7, 'removing hand-added people clears their seats, and the chart is saved');
+  T.settings.splice(T.settings.findIndex((x) => x.key === 'dinner_seating_2027'), 1);
+  // a new link, selling out, and the public sale
+  const old = key; v = await st({ action: 'new-link' }); o = await buy('Eve', 'tickets', 1, old); ok(o.status === 400 && new URL(v.earlyUrl).searchParams.get('early') !== old, 'making a new link switches the old one off');
+  v = await st({ action: 'summary' }); await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 });
+  o = await buy('Eve', 'tickets', 1, new URL(v.earlyUrl).searchParams.get('early')); ok(o.status === 400 && /sold out/.test(o.error), 'when every seat is spoken for, the dinner is sold out');
+  await st({ action: 'save-seats', total: 320, held_tables: 0, held_seats: 0 }); T.settings.find((x) => x.key === 'tickets_on').value = true;
+  cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); o = await buy('Eve', 'tickets', 12);
+  ok(cfg.ticketsOn && cfg.early === false && typeof cfg.seatsLeft === 'number' && o.ok, 'once tickets open to everyone, no link is needed and the early limit is gone');
+  T.settings.find((x) => x.key === 'tickets_on').value = false; ['dinner_seats', 'dinner_early_rev'].forEach((k) => { const i = T.settings.findIndex((x) => x.key === k); if (i >= 0) T.settings.splice(i, 1); });
+  T.payments.splice(p0); T.contacts.splice(c0); T.attendance.splice(a0); T.sponsorships.splice(T.sponsorships.indexOf(leg), 1); T.sponsorships.splice(T.sponsorships.indexOf(asked), 1);
 }
 { // the live sponsor list a Google Sheet reads
   const sheet = (await import('../functions/sponsor-sheet.mjs')).default; const sp = (action, auth = 'Bearer staff-jwt') => sheet(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify({ action }) }));
@@ -569,5 +647,7 @@ console.log('pages');
   }
   let bad = ''; try { new vm.Script(fs.readFileSync(new URL('admin/email.js', root), 'utf8')); } catch (e) { bad = e.message; }
   ok(fs.existsSync(new URL('admin/vendor/html2canvas.min.js', root)) && fs.existsSync(new URL('admin/vendor/jspdf.umd.min.js', root)) && fs.existsSync(new URL('assets/shade-project-logo.png', root)) && fs.existsSync(new URL('assets/logo-navy.png', root)), 'files the emails and newsletter PDF need are in place');
-  ok(!bad, 'admin/email.js parses'); }
+  ok(!bad, 'admin/email.js parses');
+  let bad2 = ''; try { new vm.Script(fs.readFileSync(new URL('admin/seating.js', root), 'utf8')); } catch (e) { bad2 = e.message; }
+  ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=1'), 'admin/seating.js parses and is loaded by the admin'); }
 console.log(`\n${pass} checks passed`);

@@ -1,10 +1,16 @@
 // GET /.netlify/functions/config  -> public settings the website needs (no secrets).
 import { env, json, db, setting, ticketsOpen, claimsOpen } from './_lib.mjs';
+import { seatCount, earlyOk, EARLY_MAX_SEATS } from './_tickets.mjs';
 
-export default async () => {
+export default async (req) => {
+  let early = false, seatsLeft = null;
   let supportNights = [], ticketsOn = false, baskets = [], basketClaims = { open: false, deadline: '' };
   try {
     ticketsOn = await ticketsOpen();
+    // ?early=<code> is the private link for monthly partners: tickets before they open to everyone.
+    const k = req ? new URL(req.url).searchParams.get('early') : '';
+    if (!ticketsOn && k) early = await earlyOk(k.slice(0, 64));
+    if (ticketsOn || early) seatsLeft = (await seatCount()).left;
     supportNights = await db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date(Date.now() - 3 * 3600e3).toISOString()}&order=starts_at.asc&limit=4&select=id,title,starts_at,location`);
   } catch (e) { console.error('config', e.message); }
   try {
@@ -21,7 +27,7 @@ export default async () => {
     stripeKey: env('STRIPE_PUBLISHABLE_KEY'),
     paypalClientId: env('PAYPAL_CLIENT_ID'),
     paypalEnv: env('PAYPAL_ENV', 'sandbox'),
-    ticketsOn, supportNights, baskets, basketClaims,
+    ticketsOn, early, earlyMax: EARLY_MAX_SEATS, seatsLeft, supportNights, baskets, basketClaims,
     supabaseUrl: env('SUPABASE_URL'),
     supabaseKey: env('SUPABASE_PUBLISHABLE_KEY'),   // public by design; row rules protect the data
   }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });
