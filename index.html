@@ -657,6 +657,7 @@ html.tickets-on .tix-off{display:none!important}
 html:not(.tix-early) .tix-early-on{display:none!important}
 #tickets .early-note{border-left:4px solid var(--pink);padding:4px 0 4px 16px;margin:0}
 #tickets .tix-left{font-weight:700;color:var(--pink);margin:0}
+#tickets .tix-when{margin:0}html.masq-on #tickets .tix-when b{color:#F0D58C}
 html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #tickets .tix-left{color:#F0D58C}
 #tickets .pick[disabled]{opacity:.55;cursor:not-allowed}#tickets .pick[disabled]::after{content:none}
 #tickets .early{grid-column:1/-1;display:grid;gap:12px}
@@ -1070,7 +1071,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
 
   <section class="b-pink" id="tickets" style="padding-block:72px">
     <div class="wrap g2" style="align-items:center;gap:40px">
-      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Regular tickets go on sale December 15, 2026.</b></p><p class="early-note tix-early-on"><b>Monthly partner early access.</b> Thank you for standing with these families every month. You can reserve one table of 10, or up to 9 seats, before tickets open to everyone on December 15.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
+      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p class="tix-early-on tix-when"><b>Charity Dinner &amp; Auction</b><br>Saturday, March 13, 2027 · Whitetail Ridge Golf Club, Yorkville</p><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Regular tickets go on sale December 15, 2026.</b></p><p class="early-note tix-early-on"><b>Monthly partner early access.</b> Thank you for standing with these families every month. You can reserve one table of 10, or up to 9 seats, before tickets open to everyone on December 15.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
       <div class="g2" style="gap:20px">
         <div class="lab cap-hot tier"><div class="tier-top"><span class="label">Single Ticket</span><span class="price">$100</span></div><ul class="perks"><li>Dinner, auction, and program for one guest</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-hot pick tix-on" data-item="ticket" data-name="Dinner Ticket" data-price="100" data-qty="1">Buy Tickets</button></div>
         <div class="lab cap-navy tier"><div class="tier-top"><span class="label">Table of 10</span><span class="price">$1,000</span></div><ul class="perks"><li>Reserved table for 10 guests</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-navy pick tix-on" data-item="table" data-name="Table of 10" data-price="1000">Reserve a Table</button></div>
@@ -2074,7 +2075,9 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       if(left<=0){[tk,tb].forEach(b=>{if(b){b.disabled=true;b.textContent='Sold Out';}}); n.textContent='The dinner is sold out. Email donations@wearecalledtocare.com to join the waiting list.'; n.hidden=false; return;}
       if(left<10&&tb){tb.disabled=true;tb.textContent='No Full Tables Left';}
       if(left<=40){n.textContent=left===1?'Only 1 seat left.':`Only ${left} seats left.`; n.hidden=false;}
-      if(C2C.early) setTimeout(()=>{const t=$('tickets'); if(t&&t.offsetParent) t.scrollIntoView({block:'start'});},400);});
+    });
+    // Early-access visitors came to buy: put the tickets first, right under the menu, with the invitation below.
+    C2C.ready.then(c=>{ if(!(c&&c.early)) return; const t=$('tickets'), pg=t&&t.closest('.page'); if(!pg) return; pg.insertBefore(t,pg.firstElementChild); t.classList.add('tix-top'); setTimeout(()=>window.scrollTo(0,0),350);});
     // Donor baskets (added by the committee in the Auction Admin)
     const givenTag=(b,style)=>`<span class="given-tag"${style||''}>${b.claimed?'CLAIMED':'GIVEN'}${b.givenBy?`<b>Thank you, ${esc(b.givenBy)}</b>`:'<b>Thank you!</b>'}</span>`;
     C2C.renderBaskets=function(){const list=((C2C.cfg&&C2C.cfg.baskets)||[]).filter(b=>!b.unlisted), sec=$('baskets'), nav=$('basketNav'); if(!sec) return;
@@ -2321,6 +2324,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       <div class="c2"><label class="q" for="pk${n}-name"><span class="lbl">First <span class="nw">Name<span class="req">*</span></span></span><input id="pk${n}-name" data-k="first" required></label>
       <label class="q" for="pk${n}-age"><span class="lbl"><span class="nw">Age<span class="req">*</span></span></span><input id="pk${n}-age" data-k="age" placeholder="e.g. 8 months, 6" required></label>
       <div class="q" data-group="pg-${n}"><span class="lbl"><span class="nw">Gender<span class="req">*</span></span></span><div class="choices inline"><label class="choice" for="pk${n}-g1"><input type="radio" id="pk${n}-g1" name="pg-${n}" value="Boy"> Boy</label><label class="choice" for="pk${n}-g2"><input type="radio" id="pk${n}-g2" name="pg-${n}" value="Girl"> Girl</label></div></div>
+      <label class="q" for="pk${n}-race" ><span class="lbl"><span class="nw">Race<span class="req">*</span></span> <span class="hint">Helps us pick the right hair products.</span></span><select id="pk${n}-race" data-k="race" required><option value="">Choose one</option><option>Black or African American</option><option>White</option><option>Hispanic or Latino</option><option>Asian</option><option>Native American</option><option>Biracial or multiracial</option><option>Other</option><option>Prefer not to say</option></select></label>
       <label class="q" for="pk${n}-clothes"><span class="lbl">Clothing <span class="nw">Size<span class="req">*</span></span></span><input id="pk${n}-clothes" data-k="clothes" placeholder="e.g. 3T, Youth M" required></label>
       <label class="q" for="pk${n}-shoes"><span class="lbl">Shoe Size</span><input id="pk${n}-shoes" data-k="shoes"></label>
       <label class="q" for="pk${n}-diaper"><span class="lbl">Diaper Size</span><input id="pk${n}-diaper" data-k="diaper" placeholder="If needed"></label></div></div>`;
