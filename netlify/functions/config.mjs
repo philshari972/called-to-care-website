@@ -1,5 +1,5 @@
 // GET /.netlify/functions/config  -> public settings the website needs (no secrets).
-import { env, json, db, setting, ticketsOpen, claimsOpen } from './_lib.mjs';
+import { env, json, db, setting, ticketsOpen, claimsOpen, supportNightOpen } from './_lib.mjs';
 import { seatCount, earlyOk, EARLY_MAX_SEATS } from './_tickets.mjs';
 
 export default async (req) => {
@@ -11,7 +11,8 @@ export default async (req) => {
     const k = req ? new URL(req.url).searchParams.get('early') : '';
     if (!ticketsOn && k) early = await earlyOk(k.slice(0, 64));
     if (ticketsOn || early) seatsLeft = (await seatCount()).left;
-    supportNights = await db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date(Date.now() - 3 * 3600e3).toISOString()}&order=starts_at.asc&limit=4&select=id,title,starts_at,location`);
+    supportNights = (await db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date().toISOString()}&order=starts_at.asc&limit=6&select=id,title,starts_at,location`))
+      .filter((e) => supportNightOpen(e.starts_at)).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at)).slice(0, 4);
   } catch (e) { console.error('config', e.message); }
   try {
     const base = `${env('SUPABASE_URL').replace(/\/$/, '')}/storage/v1/object/public/photos/`;

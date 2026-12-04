@@ -663,7 +663,7 @@ $('#nav').addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(
 $('#menuToggle').addEventListener('click',()=>{$('#side').classList.add('open');const sh=document.createElement('div');sh.className='shade';sh.id='shade';sh.onclick=closeSide;document.body.appendChild(sh)});
 function closeSide(){$('#side').classList.remove('open');const s=$('#shade');if(s)s.remove()}
 const markNav=()=>document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.go===VIEW));
-function nextSN(){return EVENTS.filter(e=>e.kind==='support_night'&&D(e.starts_at)>new Date(Date.now()-3*36e5)).sort((a,b)=>D(a.starts_at)-D(b.starts_at))[0]}
+function nextSN(){const cut=d=>{const c=new Date(d.getFullYear(),d.getMonth(),d.getDate(),17,30);return c<d?c:d};/* moves on at 5:30 PM on the night */return EVENTS.filter(e=>e.kind==='support_night'&&new Date()<cut(D(e.starts_at))).sort((a,b)=>D(a.starts_at)-D(b.starts_at))[0]}
 function go(k){if(!PERMS[k])k='dashboard';VIEW=k;Q='';SF='all';closeSide();
  const sn=nextSN();MONTH=k==='support'&&sn?monthKey(D(sn.starts_at)):'all';
  history.replaceState(null,'','#'+k);markNav();

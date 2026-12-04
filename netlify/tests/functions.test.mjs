@@ -182,6 +182,16 @@ ok(sent.some((e) => e.to[0] === 'bo@x.com' && /receipt/i.test(e.subject) && e.ht
   delete leg.guest_token; r = await (await sp({ action: 'ask-guests', sponsorship_id: leg.id })).json(); ok(r.guests.sent === false && /sponsor-guests\.sql/.test(r.guests.reason), 'before the SQL is run, staff are told to run it');
   T.sponsorships.splice(T.sponsorships.indexOf(leg), 1); T.sponsorships.splice(T.sponsorships.indexOf(ruby), 1);
 }
+{ const { supportNightOpen: open } = await import('../functions/_lib.mjs'); const ev = '2027-01-08T00:30:00Z';   // Thursday Jan 7, 6:30 PM Central
+  ok(open(ev, new Date('2027-01-05T18:00:00Z')) && open(ev, new Date('2027-01-07T23:29:00Z')), 'a Support Night stays on the site until 5:29 PM on the night');
+  ok(!open(ev, new Date('2027-01-07T23:30:00Z')) && !open(ev, new Date('2027-01-08T03:00:00Z')), 'at 5:30 PM on the night the site moves on to the next one');
+  ok(open('2027-07-02T00:30:00Z', new Date('2027-07-01T22:29:00Z')) && !open('2027-07-02T00:30:00Z', new Date('2027-07-01T22:30:00Z')), 'the 5:30 PM switch holds in summer time too');
+  ok(open('2027-01-09T16:00:00Z', new Date('2027-01-09T15:59:00Z')) && !open('2027-01-09T16:00:00Z', new Date('2027-01-09T16:00:00Z')), 'a morning Support Night stays up until it starts');
+  const soon = new Date(Date.now() + 40 * 864e5).toISOString(), later = new Date(Date.now() + 70 * 864e5).toISOString(); const e0 = T.events.length;
+  T.events.push({ id: 'evL', kind: 'support_night', starts_at: later, registration_open: true }, { id: 'evS', kind: 'support_night', starts_at: soon, registration_open: true }, { id: 'evOff', kind: 'support_night', starts_at: soon, registration_open: false });
+  const cf = await (await (await import('../functions/config.mjs')).default(new Request('https://x/.netlify/functions/config'))).json(); const ids = cf.supportNights.map((e) => e.id);
+  ok(ids.indexOf('evS') >= 0 && ids.indexOf('evS') < ids.indexOf('evL') && !ids.includes('evOff') && cf.supportNights.every((e) => new Date(e.starts_at) > new Date()), 'the website lists upcoming Support Nights soonest first, and never one that has started or is switched off');
+  T.events.splice(e0); }
 console.log('dinner tickets: seats, early access, guest names');
 { const dt = (await import('../functions/dinner-tickets.mjs')).default; const config = (await import('../functions/config.mjs')).default; const guests = (await import('../functions/sponsor-guests.mjs')).default;
   const { run: remind } = await import('../functions/dinner-guest-reminders.mjs');

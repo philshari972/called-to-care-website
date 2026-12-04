@@ -276,3 +276,12 @@ export async function finalizePayment(payment, { method } = {}) {
   if (where) lines.push(`Location: ${esc(where)}`);
   await alertStaff(`New ${payment.purpose}: ${money(payment.amount)}`, lines, `${SITE_URL()}/admin/#payments`, { skip }).catch(() => {});
 }
+
+// A Support Night stays on the website until 5:30 PM Central on the night itself (or its start time, if it starts earlier). After that the next one shows.
+export function supportNightOpen(startsAt, now = new Date()) {
+  const s = new Date(startsAt); if (isNaN(s) || now >= s) return false;
+  const f = (d, o) => d.toLocaleString('en-CA', { timeZone: 'America/Chicago', ...o });
+  const day = (d) => f(d, { year: 'numeric', month: '2-digit', day: '2-digit' }), hm = (d) => f(d, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return day(now) < day(s) || hm(now) < '17:30';
+}
+

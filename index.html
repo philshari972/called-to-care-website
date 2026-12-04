@@ -687,7 +687,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
 
 <div class="promo"><div class="wrap">
   <span class="label" style="font-size:.7rem">Foster &amp; adoptive moms</span>
-  <b>Support Night · <span data-sn="short">Thu, Nov 5</span> · 6:30 PM</b>
+  <b>Support Night · <span data-sn="short">Thu, Nov 5</span> · <span data-sn="time">6:30 PM</span></b>
   <a href="#support-register">Yes! Save me a seat →</a>
 </div></div>
 
@@ -1916,13 +1916,20 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
 
   // Next support night = first Thursday of the month at 6:30 PM
   function firstThu(y,m){const d=new Date(y,m,1);return new Date(y,m,1+((4-d.getDay()+7)%7),18,30);}
+  // The site moves on to the following Support Night at 5:30 PM on the night itself (or at the start time, if it starts earlier).
+  const snCut=d=>{const c=new Date(d.getFullYear(),d.getMonth(),d.getDate(),17,30);return c<d?c:d;};
   const now=new Date();
   let next=firstThu(now.getFullYear(),now.getMonth());
-  if(now>new Date(next.getTime()+2*3600e3)) next=firstThu(now.getFullYear(),now.getMonth()+1);
+  if(now>=snCut(next)) next=firstThu(now.getFullYear(),now.getMonth()+1);
   const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const full=next.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-  const short='Thu, '+M[next.getMonth()]+' '+next.getDate();
-  document.querySelectorAll('[data-sn]').forEach(el=>{const k=el.dataset.sn;el.textContent=k==='m'?M[next.getMonth()]:k==='d'?next.getDate():k==='short'?short:full;});
+  // Shown at once from the usual first Thursday, then corrected from the Events list in the admin when it arrives.
+  function paintSN(next){
+    const full=next.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+    const short=next.toLocaleDateString('en-US',{weekday:'short'})+', '+M[next.getMonth()]+' '+next.getDate();
+    const time=next.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
+    document.querySelectorAll('[data-sn]').forEach(el=>{const k=el.dataset.sn;el.textContent=k==='m'?M[next.getMonth()]:k==='d'?next.getDate():k==='short'?short:k==='time'?time:full;});
+  }
+  paintSN(next);
   document.getElementById('yr').textContent=now.getFullYear();
 
   // ---- Connection to the server (forms + payments) ----
@@ -1954,7 +1961,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   C2C.busy=(btn,on,txt)=>{if(!btn)return;if(on){btn.dataset.txt=btn.textContent;btn.textContent=txt||'Sending…';btn.disabled=true}else{btn.textContent=btn.dataset.txt||btn.textContent;btn.disabled=false}};
   // ?early=<code> is the private early-access link for monthly partners: tickets before they open to everyone.
   const EARLY=(new URLSearchParams(location.search).get('early')||'').slice(0,64);
-  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}return C2C.cfg;});
+  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}const sn=c&&c.supportNights&&c.supportNights[0];if(sn&&sn.starts_at){const d=new Date(sn.starts_at);if(!isNaN(d))paintSN(d);}return C2C.cfg;});
   // honeypot field on every form (people never see it; bots fill it in)
   document.querySelectorAll('form').forEach(f=>{if(!f.querySelector('.hp'))f.insertAdjacentHTML('beforeend','<input class="hp" name="c2c_hp_x7" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore aria-hidden="true">')});
   const hp=f=>(f.querySelector('.hp')||{}).value||'';
@@ -2301,7 +2308,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     const f=document.getElementById('snForm'); if(!f) return;
     const sel=f.event; phoneFmt(f.phone);
     ['input','change'].forEach(t=>f.addEventListener(t,e=>{const q=e.target.closest('.q');if(q)clearQ(q)}));
-    const fallback=()=>{const o=[];let d=new Date();for(let i=0;o.length<3&&i<4;i++){const x=firstThu(d.getFullYear(),d.getMonth()+i);if(x>new Date(Date.now()-3*3600e3))o.push({id:'',starts_at:x.toISOString()})}return o};
+    const fallback=()=>{const o=[];let d=new Date();for(let i=0;o.length<3&&i<4;i++){const x=firstThu(d.getFullYear(),d.getMonth()+i);if(new Date()<snCut(x))o.push({id:'',starts_at:x.toISOString()})}return o};
     C2C.ready.then(c=>{const list=(c.supportNights&&c.supportNights.length)?c.supportNights:fallback();
       sel.innerHTML=list.map(e=>{const d=new Date(e.starts_at);const l=d.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})+' · '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});return `<option value="${e.id||''}" data-label="${l}">${l}</option>`}).join('');C2C.oneOption(sel);});
     const kidsW=C2C.kidList(document.getElementById('snKids'),[]);
