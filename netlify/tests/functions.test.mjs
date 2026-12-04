@@ -366,6 +366,14 @@ ok(sn.data.children.length === 1 && sn.admin.manage_token && sent.some((e) => e.
 let sr = await sreminders.run(new Date('2026-11-30T14:00:00Z')); ok(sr.length === 0, 'no reminder 3 days out');
 sr = await sreminders.run(new Date('2026-12-01T14:00:00Z')); ok(sr.includes(sn.id) && sent.some((e) => e.to[0] === 'mo@x.com' && /Reminder: Support Night/.test(e.subject) && e.html.includes(`r=${sn.id}.${sn.admin.manage_token}`)), 'reminder two days before with change/cancel link');
 sr = await sreminders.run(new Date('2026-12-01T15:00:00Z')); ok(!sr.includes(sn.id), 'reminder sent once');
+{ const two = sent.filter((e) => e.to[0] === 'mo@x.com' && /^Reminder: Support Night/.test(e.subject)).pop();
+  ok(two.subject === 'Reminder: Support Night Thursday, December 3 at 6:30 PM' && /See you Thursday, Mo!/.test(two.html) && two.html.includes('<b>6:30 PM</b>') && two.html.includes('Plano') && two.html.includes('maps/search/?api=1&query=Plano'), 'the two-day reminder gives the start time and the address with directions');
+  sr = await sreminders.run(new Date('2026-12-02T14:00:00Z')); ok(sr.length === 0, 'no reminder the day before');
+  const late = { id: uid(), form: 'support', event_id: 'evA', status: 'New', data: { first_name: 'Lia', email: 'lia@x.com', children: [] }, admin: {} }; const gone = { id: uid(), form: 'support', event_id: 'evA', status: 'Cancelled', data: { first_name: 'Cy', email: 'cy@x.com' }, admin: {} }; T.submissions.push(late, gone);
+  const d0 = sent.length; sr = await sreminders.run(new Date('2026-12-03T14:00:00Z')); const day = sent.slice(d0);
+  ok(sr.length === 2 && sr.includes(sn.id) && sr.includes(late.id) && day.every((e) => e.subject === 'Tonight at 6:30 PM: Support Night') && day.some((e) => e.to[0] === 'lia@x.com' && /See you tonight, Lia!/.test(e.html) && e.html.includes('6:30 PM') && e.html.includes('Plano')), 'a second reminder goes out the morning of, including to someone who signed up late, and never to someone who cancelled');
+  ok((await sreminders.run(new Date('2026-12-03T15:00:00Z'))).length === 0 && (await sreminders.run(new Date('2026-12-04T01:00:00Z'))).length === 0 && sn.admin.reminder_sent_at && sn.admin.reminder_day_sent_at, 'each reminder is sent once, and nothing after the night has started');
+  T.submissions.splice(T.submissions.indexOf(late), 1); T.submissions.splice(T.submissions.indexOf(gone), 1); }
 const ref = `${sn.id}.${sn.admin.manage_token}`;
 r = await (await rsvp(new Request('https://x/?ref=' + ref))).json(); ok(r.ok && r.children[0].first === 'Ava' && r.nights.length >= 2, 'RSVP page loads with children and nights');
 r = await (await rsvp(new Request('https://x/?ref=' + sn.id + '.wrong'))); ok(r.status === 404, 'wrong link refused');

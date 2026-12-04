@@ -589,7 +589,7 @@ function mapSub(k,x){const d=x.data||{};const base={id:x.id,form:x.form,created:
  const nm=(f,l)=>({first:f||'',last:l||'',name:[f,l].filter(Boolean).join(' ')});
  if(k==='support'){const ev=EVENTS.find(e=>e.id===x.event_id);const kids=d.children&&d.children.length?d.children.map(c=>({name:c.first||c.first_name||c.name||'',age:band(c.age_group||c.age)})):
    String(d.children_text||'').split(/[,;\n]/).map(s=>s.trim()).filter(Boolean).map(s=>({name:s,age:band(s.replace(/^[^\d]*/,''))}));
-  return{...base,...nm(d.first_name,d.last_name),email:d.email,phone:d.phone,event:ev?D(ev.starts_at):null,eventLabel:d.event_label,kids,comments:d.comments||'',family:d.family_type||''}}
+  return{...base,...nm(d.first_name,d.last_name),email:d.email,phone:d.phone,event:ev?D(ev.starts_at):null,eventLabel:d.event_label,kids,comments:d.comments||'',family:d.family_type||'',rem2:(x.admin||{}).reminder_sent_at?D(x.admin.reminder_sent_at):null,remDay:(x.admin||{}).reminder_day_sent_at?D(x.admin.reminder_day_sent_at):null}}
  if(k==='placements')return{...base,...nm(d.first_name,d.last_name),email:d.email,phone:d.phone,county:d.county||'',city:d.city||'',placed:dateOnly(d.placement_date),kids:arr(d.children)};
  if(k==='christmas'){const p=String(d.parent_name||'').split(/\s+/);return{...base,...nm(p[0],p.slice(1).join(' ')),email:d.email,phone:d.phone,kids:arr(d.kids)}}
  if(k==='camp'){const a=x.admin||{};return{...base,award:a.award_amount??null,paid:a.paid_amount??null,paidTo:a.paid_to||'',paidMethod:a.paid_method||'',checkNo:a.check_no||'',paidOn:a.paid_on||'',campEnd:a.camp_end||'',requestedAt:D(a.followup_requested_at),reminderAt:D(a.reminder_sent_at),followupId:a.followup_id||'',noReminder:!!a.no_reminder,...nm(d.adult_first,d.adult_last),email:d.email,phone:d.phone,youth:[d.youth_preferred_name||d.youth_first,d.youth_last].filter(Boolean).join(' '),age:d.youth_age||'',statusY:d.youth_status||'',campName:d.camp_name||'',dates:d.camp_dates||'',cost:d.camp_cost||''}}
@@ -820,7 +820,7 @@ function openRecord(k,id){const r=(DATA[k]||[]).find(x=>x.id===id);if(!r)return;
  if(cfg.contact){contactDrawer(r.id,'emaillist');return}
  const opts=ST[k]||ST.def;const canStatus=lv==='edit'&&!cfg.noStatusEdit;const canNote=(lv==='edit'||lv==='notes')&&FORM_OF[k];
  const log=[...r.log.map(l=>({...l,kind:'log'})),...r.notes.map(n=>({t:n.t,text:`<b>${esc(n.who)}</b>: ${esc(n.text)}`,kind:'note'}))].sort((a,b)=>b.t-a.t);
- const fields=cfg.fields?cfg.fields(r):[...(r.event?[['Support night',fmtLong(r.event)]]:[]),...(k==='support'?[['Children',kidsTxt(r.kids)]]:[]),...allAnswers(r).filter(([l])=>!(k==='support'&&/^(Event Label|Children Text)$/.test(l)))];
+ const fields=cfg.fields?cfg.fields(r):[...(r.event?[['Support night',fmtLong(r.event)]]:[]),...(k==='support'?[['Children',kidsTxt(r.kids)],['Reminder emails',[r.rem2?`Two days before: sent ${fmtDT(r.rem2)}`:'Two days before: not sent',r.remDay?`Day of: sent ${fmtDT(r.remDay)}`:'Day of: not sent'].join(' · ')]]:[]),...allAnswers(r).filter(([l])=>!(k==='support'&&/^(Event Label|Children Text)$/.test(l)))];
  layer(`<div class="drawer"><button class="scrim" data-close aria-label="Close"></button><div class="sheet" role="dialog" aria-modal="true" aria-label="Record">
   <button class="x" data-close aria-label="Close">×</button>
   <div><span class="label" style="color:var(--pink)">${SECTIONS[k].title}</span><h2>${esc(r.display||r.youth||r.name)}</h2><p class="note">Received ${fmtDT(r.created)}</p></div>

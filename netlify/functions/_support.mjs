@@ -18,17 +18,27 @@ export async function ensureToken(sub) {
   return { ...sub, admin };
 }
 
-export async function sendReminder(sub, ev) {
+const DEFAULT_PLACE = 'Called to Care office, 1111 W South St, Plano, IL';
+const part = (iso, o) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago', ...o });
+// Two reminders: two days before, and the morning of. Both lead with the start time and the address.
+export async function sendReminder(sub, ev, { dayOf = false } = {}) {
   const d = sub.data || {}; const kids = cleanKids(d.children);
   const link = rsvpLink(sub);
+  const weekday = part(ev.starts_at, { weekday: 'long' }), date = part(ev.starts_at, { weekday: 'long', month: 'long', day: 'numeric' }), time = part(ev.starts_at, { hour: 'numeric', minute: '2-digit' });
+  const tonight = Number(part(ev.starts_at, { hour: 'numeric', hour12: false })) >= 17 ? 'tonight' : 'today';
+  const place = String(ev.location || '').trim() || DEFAULT_PLACE;
+  const map = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
+  const first = esc(d.first_name || '');
   const html = emailShell({
-    preheader: `Support Night is ${when(ev.starts_at)}. Need to change or cancel? It only takes a moment.`,
-    heading: `See you Thursday, ${esc(d.first_name || '')}!`,
-    bodyHtml: p(`Just a reminder that you're registered for <b>Support Night</b>. We can't wait to see you.`)
-      + box([['When', esc(when(ev.starts_at))], ['Where', esc(ev.location || 'Called to Care office, 1111 W South St, Plano')], ['Children in childcare', kids.length ? esc(kids.map((k) => `${k.first} (${ageLabel(k.age_group)})`).join(', ')) : 'None']])
-      + p('Plans change, and that\'s okay. If you need to add or remove a child, or can\'t make it, please let us know so we can plan childcare.')
+    preheader: dayOf ? `Support Night is ${tonight} at ${time}. ${place}.` : `Support Night is ${date} at ${time}. ${place}.`,
+    heading: dayOf ? `See you ${tonight}${first ? ', ' + first : ''}!` : `See you ${esc(weekday)}${first ? ', ' + first : ''}!`,
+    bodyHtml: p(dayOf ? `<b>Support Night is ${tonight} at ${esc(time)}.</b> We have a seat saved for you and can't wait to see you.`
+                      : `Just a reminder that you're registered for <b>Support Night</b> this ${esc(weekday)}. We can't wait to see you.`)
+      + box([['Date', esc(date)], ['Starts at', `<b>${esc(time)}</b>`], ['Where', `${esc(place)}<br><a href="${map}" style="color:#1E5F82;">Get directions</a>`], ['Children in childcare', kids.length ? esc(kids.map((k) => `${k.first} (${ageLabel(k.age_group)})`).join(', ')) : 'None']])
+      + p(dayOf ? 'Something come up? Please let us know as soon as you can so we can plan childcare.'
+                : 'Plans change, and that\'s okay. If you need to add or remove a child, or can\'t make it, please let us know so we can plan childcare.')
       + btn('Update or Cancel My RSVP', link)
       + p('<span style="font-size:14px;color:#5E6B78">Questions? Just reply to this email.</span>'),
     reason: "You're receiving this because you registered for Support Night on wearecalledtocare.com." });
-  await sendEmail({ to: String(d.email || '').toLowerCase(), subject: `Reminder: Support Night ${when(ev.starts_at).split(' · ')[0]}`, html, template: 'support-reminder', contactId: sub.contact_id });
+  await sendEmail({ to: String(d.email || '').toLowerCase(), subject: dayOf ? `${tonight === 'tonight' ? 'Tonight' : 'Today'} at ${time}: Support Night` : `Reminder: Support Night ${date} at ${time}`, html, template: dayOf ? 'support-reminder-day' : 'support-reminder', contactId: sub.contact_id });
 }
