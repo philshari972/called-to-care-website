@@ -385,7 +385,7 @@ sr = await sreminders.run(new Date('2026-12-01T15:00:00Z')); ok(!sr.includes(sn.
   ok((await sreminders.run(new Date('2026-12-03T15:00:00Z'))).length === 0 && (await sreminders.run(new Date('2026-12-04T01:00:00Z'))).length === 0 && sn.admin.reminder_sent_at && sn.admin.reminder_day_sent_at, 'each reminder is sent once, and nothing after the night has started');
   T.submissions.splice(T.submissions.indexOf(late), 1); T.submissions.splice(T.submissions.indexOf(gone), 1); }
 const ref = `${sn.id}.${sn.admin.manage_token}`;
-r = await (await rsvp(new Request('https://x/?ref=' + ref))).json(); ok(r.ok && r.children[0].first === 'Ava' && r.nights.length >= 2, 'RSVP page loads with children and nights');
+r = await (await rsvp(new Request('https://x/?ref=' + ref))).json(); ok(r.ok && r.children[0].first === 'Ava' && r.nights.some((n) => n.id === 'evB'), 'RSVP page loads with children and nights');
 r = await (await rsvp(new Request('https://x/?ref=' + sn.id + '.wrong'))); ok(r.status === 404, 'wrong link refused');
 r = await (await post(rsvp, { ref, action: 'update', event_id: 'evB', children: [{ first: 'Ava', age_group: '3 years-5 years' }, { first: 'Leo', age_group: 'Newborn-2 years' }] })).json();
 ok(r.ok && sn.event_id === 'evB' && sn.data.children.length === 2, 'family changes night and adds a child');

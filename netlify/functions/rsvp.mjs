@@ -1,6 +1,6 @@
 // GET  /.netlify/functions/rsvp?ref=ID.TOKEN          -> the family's Support Night RSVP
 // POST /.netlify/functions/rsvp { ref, action: 'update'|'cancel', event_id, children }
-import { db, json, fail, alertStaff, esc, SITE_URL } from './_lib.mjs';
+import { db, json, fail, alertStaff, esc, SITE_URL, supportNightOpen } from './_lib.mjs';
 import { cleanKids, when, ageLabel } from './_support.mjs';
 
 async function find(ref) {
@@ -9,7 +9,8 @@ async function find(ref) {
   const [s] = await db(`submissions?id=eq.${id}&form=eq.support&select=*`);
   return s && s.admin?.manage_token === tok ? s : null;
 }
-const openNights = () => db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date(Date.now() - 3 * 36e5).toISOString()}&order=starts_at.asc&limit=4&select=id,starts_at,location`);
+// The same list the website shows: a night drops off at 5:30 PM on the night itself.
+const openNights = async () => (await db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date().toISOString()}&order=starts_at.asc&limit=6&select=id,starts_at,location`)).filter((e) => supportNightOpen(e.starts_at)).slice(0, 4);
 
 export default async (req) => {
   try {

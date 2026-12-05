@@ -989,6 +989,47 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   </div></section>
 </div>
 
+<!-- ======================= THERAPY: REQUEST RECEIVED ======================= -->
+<!-- The therapy request form (JotForm) sends people here when they finish: wearecalledtocare.com/therapy-confirmation -->
+<div class="page" data-page="therapy-confirmation" hidden>
+  <div class="ph b-navy"><div class="wrap g2" style="align-items:center;gap:48px">
+    <div>
+      <span class="label c-pinkl">Called to Care · Hope &amp; Healing</span>
+      <h1 class="d1" style="font-size:clamp(2.8rem,6.4vw,5rem)">We have your request. <em class="it c-pinkl">Thank you</em> for reaching out.</h1>
+      <p class="lede" style="color:var(--sky)">Asking for help takes courage, and you just did it. Someone from our therapy team will be in touch with you soon.</p>
+    </div>
+    <div class="heartdisc"><img src="assets/therapy-heart.png" alt="Called to Care Hope &amp; Healing logo" width="640" height="534"></div>
+  </div></div>
+
+  <section class="b-pink" style="padding-block:64px">
+    <div class="wrap center vstack" style="gap:10px;margin-bottom:36px"><span class="label" style="color:var(--pink)">What happens next</span><h2 class="d2 c-navy">You've done your part. We'll take it from here.</h2></div>
+    <div class="wrap g3 center">
+      <div class="vstack" style="gap:8px;align-items:center"><span class="d1 c-pink" style="font-size:4.5rem" aria-hidden="true">✓</span><h3 class="d3 c-navy">You asked</h3><p>Your form came through. There is nothing more you need to send right now.</p></div>
+      <div class="vstack" style="gap:8px;align-items:center"><span class="d1 c-pink" style="font-size:4.5rem">2</span><h3 class="d3 c-navy">We verify</h3><p>Our team checks your benefits and matches you with a therapist.</p></div>
+      <div class="vstack" style="gap:8px;align-items:center"><span class="d1 c-pink" style="font-size:4.5rem">3</span><h3 class="d3 c-navy">We call you</h3><p>Our scheduling team reaches out to book your first session.</p></div>
+    </div>
+    <p class="wrap center" style="margin-top:32px;max-width:60ch">Sent us a question instead? Someone from the therapy team will reply to you directly.</p>
+  </section>
+
+  <section class="b-white">
+    <div class="wrap g2" style="gap:56px">
+      <div class="vstack"><span class="label" style="color:var(--teal)">While you wait</span><h2 class="d2 c-navy">Keep your phone nearby</h2>
+        <p>We may call from a number you don't recognize, so please check your voicemail. If you gave us an email address, look in your spam folder too.</p>
+        <p>Sessions are held at our Called to Care office, 1111 W South St, Plano, IL 60545.</p>
+        <div class="pills mt"><a class="pill p-pink" href="#therapy" data-anchor="therapists">Meet the therapists</a><a class="pill p-line c-navy" href="#therapy" data-anchor="faq">Read common questions</a></div>
+      </div>
+      <div class="vstack" style="background:var(--sky-pale);border-radius:24px;padding:32px;gap:12px;align-self:start"><span class="label" style="color:var(--navy)">Need help right now?</span>
+        <p style="margin:0">Please don't wait for our call. If you or someone you love is in danger, call <a href="tel:911" style="color:var(--navy);font-weight:700">911</a>.</p>
+        <p style="margin:0">For a mental health crisis, call or text <a href="tel:988" style="color:var(--navy);font-weight:700">988</a> any time, day or night.</p></div>
+    </div>
+  </section>
+
+  <section class="b-navy" style="padding-block:64px"><div class="wrap center vstack" style="gap:16px">
+    <p class="statement" style="font-size:clamp(1.5rem,3vw,2.3rem);max-width:34ch">“For I know the plans I have for you… plans to give you <em class="it c-pinkl">hope</em> and a <em class="it c-sky">future</em>.”</p>
+    <span class="label c-pinkl">Jeremiah 29:11</span>
+  </div></section>
+</div>
+
 <!-- ======================= GET INVOLVED ======================= -->
 <div class="page" data-page="get-involved" hidden>
   <div class="ph b-pink"><div class="wrap">
@@ -1882,8 +1923,8 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   document.getElementById('scrim').addEventListener('click',()=>closeMenu(true));
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu(true)});
   drawer.addEventListener('click',e=>{if(e.target.closest('a'))closeMenu(false)});
-  const parentOf={'charity-dinner':'events','lemonade':'get-involved','careers':'get-involved','camp':'foster-parents','camp-apply':'foster-parents','camp-followup':'foster-parents','rsvp':'foster-parents','volunteer-apply':'get-involved','christmas':'events','support-register':'foster-parents','placement-request':'foster-parents'};
-  const titles={home:'We Are Called to Care','foster-parents':'Foster Parents','therapy':'Therapy','get-involved':'Get Involved','events':'Events','donate':'Donate','about':'About Us','contact':'Contact','careers':'Careers','lemonade':'Lemonade Stand','camp':'Camp Scholarships','camp-apply':'Camp Scholarship Application','volunteer-apply':'Volunteer Application','christmas':'Christmas Gifts 2026','support-register':'Support Night Registration','placement-request':'Care Package Request','camp-followup':'Camp Follow-Up','rsvp':'Support Night RSVP','charity-dinner':'Charity Dinner & Auction'};
+  const parentOf={'therapy-confirmation':'therapy','charity-dinner':'events','lemonade':'get-involved','careers':'get-involved','camp':'foster-parents','camp-apply':'foster-parents','camp-followup':'foster-parents','rsvp':'foster-parents','volunteer-apply':'get-involved','christmas':'events','support-register':'foster-parents','placement-request':'foster-parents'};
+  const titles={home:'We Are Called to Care','foster-parents':'Foster Parents','therapy':'Therapy','therapy-confirmation':'Thank You','get-involved':'Get Involved','events':'Events','donate':'Donate','about':'About Us','contact':'Contact','careers':'Careers','lemonade':'Lemonade Stand','camp':'Camp Scholarships','camp-apply':'Camp Scholarship Application','volunteer-apply':'Volunteer Application','christmas':'Christmas Gifts 2026','support-register':'Support Night Registration','placement-request':'Care Package Request','camp-followup':'Camp Follow-Up','rsvp':'Support Night RSVP','charity-dinner':'Charity Dinner & Auction'};
   let pendingAnchor=null;
   function show(){
     let h=(location.hash||'#home').slice(1);
