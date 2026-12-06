@@ -258,6 +258,9 @@ console.log('dinner tickets: seats, early access, guest names');
   const mid = uid(); v = await st({ action: 'seating-ops', ops: [['manual', { id: mid, name: 'Staff Table', seats: 3, names: ['Pat Doe', '', 'Sam Roe'] }], ['seat', `mn:${mid}:2`, 32], ['count', 32], ['seat', `mn:${mid}:2`, 32], ['seat', `mn:${mid}:0`, 1]] });
   ok(v.seating.manual[0].names.join('|') === 'Pat Doe|Sam Roe' && v.seating.count === 32 && v.seating.seats[`mn:${mid}:2`] === 32, 'people can be added by hand, and a table can be added to the room');
   v = await st({ action: 'seating-ops', ops: [['manual', { id: mid, name: 'Staff Table', seats: 2, names: ['Pat Doe'] }], ['count', 31]] }); ok(!(`mn:${mid}:2` in v.seating.seats) && v.seating.seats[`mn:${mid}:0`] === 1 && v.seating.count === 31, 'removing a table or a seat unseats only the people who were there');
+  { const before = (await st({ action: 'summary' })).seats; const hid = uid(); await st({ action: 'seating-ops', ops: [['manual', { id: hid, name: 'Host Table', seats: 10, names: [] }]] }); const after = await st({ action: 'summary' });
+    ok(after.seats.manual === before.manual + 10 && after.seats.left === before.left - 10 && after.seats.sold === before.sold && after.manual.some((m) => m.id === hid && m.name === 'Host Table'), 'a table added by hand uses 10 seats without counting as a sale');
+    await st({ action: 'seating-ops', ops: [['unmanual', hid]] }); ok((await st({ action: 'summary' })).seats.left === before.left, 'removing it gives the seats back'); }
   v = await st({ action: 'seating-ops', ops: [['unmanual', mid]] }); ok(!v.seating.manual.length && !(`mn:${mid}:0` in v.seating.seats) && (await st({ action: 'seating' })).seating.seats[`sp:${leg.id}:0`] === 7, 'removing hand-added people clears their seats, and the chart is saved');
   T.settings.splice(T.settings.findIndex((x) => x.key === 'dinner_seating_2027'), 1);
   // a new link, selling out, and the public sale

@@ -30,7 +30,9 @@ export async function ticketPayments(DY, extra = '') {
 export async function seatCount(DY) {
   DY = DY || (await dinnerYear());
   const s = await seatSettings();
-  const [sps, pays] = await Promise.all([db(`sponsorships?year=eq.${DY}&select=level,status`), ticketPayments(DY)]);
+  const [sps, pays, chart] = await Promise.all([db(`sponsorships?year=eq.${DY}&select=level,status`), ticketPayments(DY), setting(`dinner_seating_${DY}`, null)]);
+  // Seats added by hand (a host table, staff, someone who paid by check): they use seats but are not a purchase.
+  const manual = (chart && Array.isArray(chart.manual) ? chart.manual : []).reduce((n, m) => n + (Number(m.seats) || 0), 0);
   const sponsors = sps.filter((x) => COUNTS.includes(x.status)).reduce((n, x) => n + ((sponsorLevel(x.level) || {}).seats || 0), 0);
   const sold = pays.filter((p) => p.status === 'succeeded').reduce((n, p) => n + paySeats(p), 0);
   // Someone on the payment screen right now (last 15 minutes) keeps their seats while they finish. One buyer retrying counts once.
@@ -38,8 +40,8 @@ export async function seatCount(DY) {
   for (const p of pays) if (p.status === 'pending' && Date.now() - new Date(p.created_at).getTime() < 15 * 60e3) { const k = p.contact_id || p.id; fresh.set(k, Math.max(fresh.get(k) || 0, paySeats(p))); }
   const pending = [...fresh.values()].reduce((a, b) => a + b, 0);
   const held = s.held_seats + s.held_tables * TABLE_SEATS;
-  const left = Math.max(0, s.total - sponsors - sold - held - pending);
-  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + held - s.total) };
+  const left = Math.max(0, s.total - sponsors - sold - manual - held - pending);
+  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, manual, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + manual + held - s.total) };
 }
 
 // Seats one person has already paid for at this dinner.

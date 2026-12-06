@@ -13,7 +13,8 @@ import { askTicketGuests, nameList } from './_sponsor.mjs';
 
 const put = (key, value) => db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key, value } });
 async function summary(lv) { const open = await ticketsOpen();
-  return { ok: true, seats: await seatCount(), open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
+  const seats = await seatCount();   // manual: the groups added by hand (kept with the seating chart), so the list of who has seats is complete
+  return { ok: true, seats, manual: cleanSeating(await setting(seatingKey(seats.year), null)).manual, open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
 
 // ---------- seating chart ----------
 // Kept as one small record per dinner in settings. A person's key is <party>:<seat number>: sp:<sponsorship id>:0, tk:<payment id>:3, mn:<hand-added id>:1.
