@@ -8,13 +8,13 @@
 //   POST { action: 'seating-ops', ops: [...] }                     -> small changes to the chart, applied to the latest saved copy so two people can work at once:
 //        ['seat', personKey, table|null]  ['table', n, {label, cap}]  ['count', n]  ['manual', {id, name, seats, names}]  ['unmanual', id]
 import { db, json, fail, staffLevel, setting, ticketsOpen, TICKETS_OPEN_AT, dinnerYear, clean } from './_lib.mjs';
-import { seatCount, cleanSeats, earlyUrl, SEATS_KEY, EARLY_REV, paySeats } from './_tickets.mjs';
+import { seatCount, cleanSeats, earlyUrl, SEATS_KEY, EARLY_REV, paySeats, EARLY_CLOSE_AT, EARLY_MAX_SEATS } from './_tickets.mjs';
 import { askTicketGuests, nameList } from './_sponsor.mjs';
 
 const put = (key, value) => db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key, value } });
 async function summary(lv) { const open = await ticketsOpen();
   const seats = await seatCount();   // manual: the groups added by hand (kept with the seating chart), so the list of who has seats is complete
-  return { ok: true, seats, manual: cleanSeating(await setting(seatingKey(seats.year), null)).manual, open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
+  return { ok: true, seats, manual: cleanSeating(await setting(seatingKey(seats.year), null)).manual, open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), earlyClosesAt: new Date(EARLY_CLOSE_AT).toISOString(), earlyMax: EARLY_MAX_SEATS, ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
 
 // ---------- seating chart ----------
 // Kept as one small record per dinner in settings. A person's key is <party>:<seat number>: sp:<sponsorship id>:0, tk:<payment id>:3, mn:<hand-added id>:1.
@@ -36,7 +36,8 @@ export function applySeatingOps(S, ops) {
       for (const k of Object.keys(S.tables)) if (Number(k) > S.count) delete S.tables[k]; }
     else if (kind === 'manual' && a && typeof a === 'object' && /^[0-9a-f-]{6,40}$/i.test(String(a.id || '')) && clean(a.name, 80)) {
       const seats = Math.max(1, Math.min(30, int(a.seats) || 1)); const row = { id: String(a.id), name: clean(a.name, 80), seats, names: [].concat(a.names || []).map((x) => clean(x, 80)).filter(Boolean).slice(0, seats) };
-      const i = S.manual.findIndex((m) => m.id === row.id); if (i >= 0) S.manual[i] = row; else if (S.manual.length < 300) S.manual.push(row);
+      const i = S.manual.findIndex((m) => m.id === row.id); row.at = (i >= 0 && S.manual[i].at) || new Date().toISOString();   // when it was first added
+      if (i >= 0) S.manual[i] = row; else if (S.manual.length < 300) S.manual.push(row);
       for (const k of Object.keys(S.seats)) if (k.startsWith(`mn:${row.id}:`) && Number(k.split(':')[2]) >= seats) delete S.seats[k]; }
     else if (kind === 'unmanual' && typeof a === 'string') { S.manual = S.manual.filter((m) => m.id !== a); for (const k of Object.keys(S.seats)) if (k.startsWith(`mn:${a}:`)) delete S.seats[k]; }
   }

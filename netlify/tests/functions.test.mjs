@@ -211,10 +211,10 @@ console.log('dinner tickets: seats, early access, guest names');
   const key = new URL(v.earlyUrl).searchParams.get('early');
   let cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); ok(cfg.ticketsOn === false && cfg.early === false && cfg.seatsLeft === null, 'the public page keeps tickets closed without the link');
   cfg = await (await config(new Request('https://x/.netlify/functions/config?early=wrong'))).json(); ok(cfg.early === false, 'a wrong early-access code opens nothing');
-  cfg = await (await config(new Request('https://x/.netlify/functions/config?early=' + key))).json(); ok(cfg.early === true && cfg.seatsLeft === 8 && cfg.earlyMax === 9, 'the early-access link opens tickets and shows the seats left');
+  cfg = await (await config(new Request('https://x/.netlify/functions/config?early=' + key))).json(); ok(cfg.early === true && cfg.seatsLeft === 8 && cfg.earlyMax === 10, 'the early-access link opens tickets and shows the seats left');
   let o = await buy('Ann', 'tickets', 2); ok(o.status === 400 && /December 15/.test(o.error), 'without the link, tickets stay closed until Dec 15');
   o = await buy('Ann', 'tickets', 2, 'wrong'); ok(o.status === 400, 'a wrong code cannot buy');
-  o = await buy('Ann', 'tickets', 10, key); ok(o.status === 400 && /up to 9 seats/.test(o.error), 'early access stops at 9 single seats');
+  o = await buy('Ann', 'tickets', 11, key); ok(o.status === 400 && /up to 10 seats, which is one table/.test(o.error), 'early access stops at 10 seats, one table');
   o = await buy('Ann', 'table', 1, key); ok(o.status === 400 && /not enough seats left for a full table\. 8 seats are left/.test(o.error), 'a table cannot be sold when fewer than 10 seats are left');
   o = await buy('Ann', 'tickets', 9, key); ok(o.status === 400 && /Only 8 seats are left/.test(o.error), 'nobody can buy more seats than are left');
   o = await buy('Ann', 'tickets', 3, key, { guests: 'Ann Buyer' }); ok(o.ok && o.clientSecret, 'three seats can be bought through the link');
@@ -225,7 +225,7 @@ console.log('dinner tickets: seats, early access, guest names');
   ok(/^[0-9a-f-]{36}$/.test(annPay.meta.guest_token) && annPay.meta.guest_names === 'Ann Buyer' && annPay.meta.early === true && rc && rc.html.includes(`/dinner-guests?t=${annPay.meta.guest_token}`) && /we have 1 so far/.test(rc.html) && /Finish Your Guest List/.test(rc.html), 'the receipt carries a private link for guest names and keeps the name typed at checkout');
   ok(T.attendance.find((x) => x.contact_id === annPay.contact_id).guests === 3, 'the buyer shows up in the guest list with 3 seats');
   await st({ action: 'save-seats', total: 200 + base, held_tables: 1, held_seats: 2 });
-  o = await buy('Ann', 'tickets', 7, key); ok(o.status === 400 && /already have 3 seats.*add 6 more/.test(o.error), 'a second early purchase cannot take the buyer past 9 seats');
+  o = await buy('Ann', 'tickets', 8, key); ok(o.status === 400 && /already have 3 seats.*add 7 more/.test(o.error), 'a second early purchase cannot take the buyer past 10 seats');
   o = await buy('Ann', 'table', 1, key); ok(o.status === 400 && /already have 3 seats/.test(o.error), 'seats plus a table is more than early access allows');
   o = await buy('Ann', 'tickets', 2, key); ok(o.ok, 'the same buyer can add seats up to the limit'); const ann2 = await paid(o);
   ok(T.attendance.find((x) => x.contact_id === annPay.contact_id).guests === 5, 'a second purchase adds to their seats instead of replacing them');
@@ -263,6 +263,11 @@ console.log('dinner tickets: seats, early access, guest names');
     await st({ action: 'seating-ops', ops: [['unmanual', hid]] }); ok((await st({ action: 'summary' })).seats.left === before.left, 'removing it gives the seats back'); }
   v = await st({ action: 'seating-ops', ops: [['unmanual', mid]] }); ok(!v.seating.manual.length && !(`mn:${mid}:0` in v.seating.seats) && (await st({ action: 'seating' })).seating.seats[`sp:${leg.id}:0`] === 7, 'removing hand-added people clears their seats, and the chart is saved');
   T.settings.splice(T.settings.findIndex((x) => x.key === 'dinner_seating_2027'), 1);
+  { const { EARLY_CLOSE_AT } = await import('../functions/_tickets.mjs'); const realNow = Date.now;
+    ok(new Date(EARLY_CLOSE_AT).toLocaleString('en-US', { timeZone: 'America/Chicago' }) === '12/14/2026, 10:00:00 PM' && (await st({ action: 'summary' })).earlyClosesAt === new Date(EARLY_CLOSE_AT).toISOString(), 'early access is set to end December 14 at 10:00 PM Central');
+    Date.now = () => EARLY_CLOSE_AT - 60e3; o = await buy('Eve', 'tickets', 1, key); const before = o.ok;
+    Date.now = () => EARLY_CLOSE_AT + 1000; o = await buy('Eve', 'tickets', 1, key); cfg = await (await config(new Request('https://x/.netlify/functions/config?early=' + key))).json(); Date.now = realNow;
+    ok(before && o.status === 400 && /December 15/.test(o.error) && cfg.early === false && cfg.ticketsOn === false, 'the link works until 10:00 PM on December 14, then nobody can buy until the public sale'); }
   // a new link, selling out, and the public sale
   const old = key; v = await st({ action: 'new-link' }); o = await buy('Eve', 'tickets', 1, old); ok(o.status === 400 && new URL(v.earlyUrl).searchParams.get('early') !== old, 'making a new link switches the old one off');
   v = await st({ action: 'summary' }); await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 });

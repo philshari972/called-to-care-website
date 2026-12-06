@@ -49,8 +49,8 @@ const EM = (() => {
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;">${it.map(([a, s]) => `<tr><td style="padding:12px 0;border-bottom:1px solid ${LINE};font-family:${SANS};font-size:16px;color:${NAVY};font-weight:600;">${e(a)}</td><td align="right" style="padding:12px 0;border-bottom:1px solid ${LINE};">${s ? `<span style="display:inline-block;background:${tone(s)[0]};color:${tone(s)[1]};font-family:${SANS};font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;">${e(s)}</span>` : ''}</td></tr>`).join('')}</table>`; },
     bigdate: (b) => `<div style="font-family:${SERIF};font-size:104px;line-height:100px;color:${NAVY};margin:6px 0 2px;text-align:center;">${e(b.date)}</div><div style="font-family:${CAPS};font-size:16px;letter-spacing:.3em;color:${TEAL};margin-bottom:22px;text-align:center;text-transform:uppercase;">${e(b.sub)}</div>`,
     heart: () => `<div style="font-size:40px;line-height:40px;margin-bottom:8px;color:${PINK};text-align:center;">&#9829;</div>`,
-    signature: (b) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 6px;"><tr><td valign="middle" style="padding-right:14px;"><img src="${SITE}/assets/c2c-circle.png" width="64" height="64" alt="" style="display:block;width:64px;height:64px;border-radius:50%;border:0;"></td>
-<td valign="middle"><div style="font-family:${SERIF};font-style:italic;font-size:30px;line-height:32px;color:${NAVY};">${e(b.name)}</div><div style="font-family:${SANS};font-size:13px;color:${MUTED};letter-spacing:.04em;">${e(b.title)}</div></td></tr></table>`,
+    signature: (b) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 6px;"><tr><td valign="middle" style="padding-right:14px;"><img src="${SITE}/assets/c2c-circle.png" width="${b.big ? 84 : 64}" height="${b.big ? 84 : 64}" alt="" style="display:block;width:${b.big ? 84 : 64}px;height:${b.big ? 84 : 64}px;border-radius:50%;border:0;"></td>
+<td valign="middle">${b.big ? `<div style="font-family:${SERIF};font-weight:400;font-size:36px;line-height:40px;color:${NAVY};">${fmt(b.name)}</div>` /* big: set like the headline, with *italics* */ : `<div style="font-family:${SERIF};font-style:italic;font-size:30px;line-height:32px;color:${NAVY};">${e(b.name)}</div>`}${b.title ? `<div style="font-family:${SANS};font-size:13px;color:${MUTED};letter-spacing:.04em;">${e(b.title)}</div>` : ''}</td></tr></table>`,
   };
   const SHADE = 'shade-newsletter';
   const isNL = (d) => !!d && d.template === SHADE;
@@ -125,6 +125,26 @@ ${rows}
       B('text', { text: `${hi}\n\nYou're invited to our biggest night of the year. Dinner, a live and silent auction, and stories of the families you help us walk alongside, all to support foster and adoptive families across seven counties.` }),
       B('details', { items: [['When', 'Saturday\nMarch 13, 2027'], ['Where', 'Whitetail Ridge\nGolf Club, Yorkville'], ['Tickets', '$100 each\n$1,000 table of 10']] }), B('button', { label: 'Reserve Your Seat', url: '/#charity-dinner' }),
       B('callout', { title: 'Become a Sponsor', text: 'Sponsorships from $250 to $15,000 include program recognition, signage and seating.', label: 'See sponsorship levels', url: '/#charity-dinner' }), B('footer')] },
+    // Early access to Charity Dinner tickets. The button carries the private early-access link from Tickets & Tables.
+    ...[['board', 'Board Members', 'Thank you for serving, and first choice of seats for March 13', 'To Our Board of Directors', 'Thank you for\n*leading well.*',
+          "Before tickets go on sale to anyone else, we want to say thank you. You give your time, your wisdom and your prayers to this ministry, and foster and adoptive families feel it in ways they will never be able to trace back to a board meeting. We do not take your service for granted.",
+          "You're receiving this because you serve on the board of We Are Called to Care."],
+        ['committee', 'Dinner Committee', 'Thank you, and first choice of seats for March 13', 'To Our Charity Dinner Committee', 'You are building\n*this night.*',
+          "Before tickets go on sale to anyone else, we want to say thank you. The Charity Dinner happens because of the hours you give to it: the planning, the phone calls, the details nobody else sees. Every family this night helps is helped because you said yes.",
+          "You're receiving this because you serve on the Charity Dinner committee."],
+        ['monthly', 'Monthly Partners', 'Your early seats for the March 13 Charity Dinner', 'The Shade Project · Early Access', 'Your seats\n*come first.*',
+          "Before tickets go on sale to anyone else, we want to say thank you. Your monthly gift is steady cover for foster and adoptive families, the kind they can count on in the middle of a hard week. Giving every month is a quiet kind of faithfulness, and we see it.",
+          "You're receiving this because you give monthly to We Are Called to Care."]].map(([k, who, subject, eyebrow, h1, thanks, reason]) => ({
+      key: `dinner-early-${k}`, name: `Charity Dinner Early Access: ${who}`, cat: 'Events', subject, preheader: 'Reserve up to a table of 10 before tickets open to everyone.', make: () => [
+        B('header'), B('photo', { src: 'charity-dinner.jpg', alt: 'Guests at the Charity Dinner & Auction' }), B('eyebrow', { text: eyebrow }), B('h1', { text: h1 }),
+        B('text', { text: `${hi}\n\n${thanks}\n\nSo we are opening the doors for you first. Our sixth annual Charity Dinner & Auction is Saturday, March 13, 2027, and you can reserve your seats today, ahead of the public sale.` }),
+        B('details', { items: [['When', 'Saturday\nMarch 13, 2027'], ['Where', 'Whitetail Ridge\nGolf Club, Yorkville'], ['Early access', 'Up to 10 seats\n(one full table)']] }),
+        B('button', { label: 'Reserve Your Seats', url: (X && X.EARLY) || '[Paste the Early-Access Link from Tickets & Tables]' }),
+        B('list', { style: 'check', text: 'Seats are $100 each, or $1,000 for a table of 10.\nYou can reserve up to 10 seats, which is one full table.\nNo need to know every guest today. Your receipt has a private link to add names whenever you are ready.' }),
+        B('callout', { title: 'Early access ends December 14', text: 'Your link works through Monday, December 14 at 10:00 PM. Tickets open to everyone on December 15.' }),
+        B('small', { text: 'This link is for you. Please do not forward it or post it.' }),
+        B('text', { text: 'We would love to have you in the room.\n\nWith gratitude,' }), B('signature', { name: 'Your Friends @\n*Called to Care*', title: '', big: true }),
+        B('footer', { reason })] })),
     { key: 'support-night', name: 'Support Night', cat: 'Events', subject: 'Support Night this month', preheader: 'An evening of encouragement for foster and adoptive parents.', make: () => { const sn = upcoming().find((x) => x.kind === 'support_night'); const d = sn && D(sn.starts_at);
       return [B('header', { style: 'light' }), B('eyebrow', { text: 'Support Night', color: 'teal' }), B('h1', { text: "You don't have to\ndo this alone." }),
         B('text', { text: `${hi}\n\nFoster and adoptive parenting is beautiful and hard, often on the same day. Support Night is a place to breathe, share, and be encouraged by parents who get it.` }),

@@ -69,7 +69,7 @@ async function price(b) {
     const open = await ticketsOpen(); const early = !open && (await earlyOk(clean(b.early, 64)));
     if (!open && !early) throw new Error('Dinner tickets go on sale December 15 at noon.');
     const qty = b.kind === 'table' ? TABLE_SEATS : Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
-    if (early && b.kind !== 'table' && qty > EARLY_MAX_SEATS) throw new Error(`Early access is for one table of 10, or up to ${EARLY_MAX_SEATS} seats. Please choose ${EARLY_MAX_SEATS} or fewer seats, or reserve a table.`);
+    if (early && qty > EARLY_MAX_SEATS) throw new Error(`Early access is for up to ${EARLY_MAX_SEATS} seats, which is one table. Please choose ${EARLY_MAX_SEATS} or fewer.`);
     const { left } = await seatCount(DY);
     if (left < qty) throw new Error(left <= 0 ? 'The dinner is sold out. Email donations@wearecalledtocare.com and we will add you to the waiting list.'
       : b.kind === 'table' ? `There are not enough seats left for a full table. ${left} ${left === 1 ? 'seat is' : 'seats are'} left; you can buy ${left === 1 ? 'it' : 'them'} as single tickets.`
@@ -123,12 +123,12 @@ export default async (req) => {
 
   try {
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
-    if (item.early) {   // early access: one table, or up to 9 seats, for each buyer
+    if (item.early) {   // early access: up to 10 seats (one table) for each buyer, across everything they buy
       const had = await buyerSeats(contactId, item.year);
-      if (had.table || had.seats >= TABLE_SEATS) return fail('You already have a table reserved through early access. Thank you! More seats open to everyone on December 15 at noon.');
-      if (item.purpose === 'table' && had.seats) return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'} through early access, which is limited to one table or up to ${EARLY_MAX_SEATS} seats. To switch to a full table, email donations@wearecalledtocare.com.`);
+      if (had.table || had.seats >= EARLY_MAX_SEATS) return fail(`You already have ${had.table ? 'a table reserved' : `${had.seats} seats`} through early access, which is the most it allows. Thank you! More seats open to everyone on December 15 at noon.`);
+      if (item.purpose === 'table' && had.seats) return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'} through early access, which is limited to ${EARLY_MAX_SEATS} seats in all. To switch to a full table, email donations@wearecalledtocare.com.`);
       if (item.purpose === 'tickets' && had.seats + item.qty > EARLY_MAX_SEATS) { const more = EARLY_MAX_SEATS - had.seats;
-        return fail(more > 0 ? `You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'}. Early access allows up to ${EARLY_MAX_SEATS}, so you can add ${more} more.` : `You already have ${had.seats} seats, the most early access allows. More seats open to everyone on December 15 at noon.`); }
+        return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'}. Early access allows up to ${EARLY_MAX_SEATS}, so you can add ${more} more.`); }
     }
     const meta = { item: b.item || b.kind, qty: item.qty, ...(item.early ? { early: true } : {}), ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
     const [pay] = await db('payments', { method: 'POST', prefer: 'return=representation', body: {

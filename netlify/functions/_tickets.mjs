@@ -1,19 +1,21 @@
 // Charity Dinner seats: how many the room holds, how many are spoken for, and the private early-access link.
 //   seatCount()     everything that uses a seat: sponsors' seats, tickets and tables sold, seats held back, checkouts in progress
 //   earlyKey()      the code inside the early-access link (worked out from the database secret, never stored)
-//   buyerSeats()    what one buyer already has, for the early-access limit (one table, or up to 9 seats)
+//   buyerSeats()    what one buyer already has, for the early-access limit (up to 10 seats: one table)
+// Early access runs until December 14, 2026 at 10:00 PM Central. After that the link stops working, and tickets open to everyone December 15 at noon.
 import crypto from 'node:crypto';
 import { db, setting, env, dinnerYear, sponsorLevel, SITE_URL } from './_lib.mjs';
 
 export const SEATS_KEY = 'dinner_seats', EARLY_REV = 'dinner_early_rev';
-export const EARLY_MAX_SEATS = 9, TABLE_SEATS = 10;
+export const EARLY_MAX_SEATS = 10, TABLE_SEATS = 10;
+export const EARLY_CLOSE_AT = Date.parse('2026-12-15T04:00:00Z');   // Dec 14, 10:00 PM Central
 const whole = (v, d = 0) => { const n = v == null || v === '' ? NaN : Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : d; };
 export const cleanSeats = (s) => ({ total: whole(s && s.total, 320), held_seats: whole(s && s.held_seats), held_tables: whole(s && s.held_tables) });
 export const seatSettings = async () => cleanSeats(await setting(SEATS_KEY, null));
 
 export const earlyKey = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`dinner-early:${rev || 0}`).digest('hex').slice(0, 20);
 export async function earlyOk(k) {
-  if (!k || !env('SUPABASE_SERVICE_ROLE_KEY')) return false;
+  if (!k || !env('SUPABASE_SERVICE_ROLE_KEY') || Date.now() >= EARLY_CLOSE_AT) return false;
   const a = Buffer.from(String(k)), b = Buffer.from(earlyKey(await setting(EARLY_REV, 0)));
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
