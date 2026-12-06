@@ -675,5 +675,5 @@ console.log('pages');
   ok(fs.existsSync(new URL('admin/vendor/html2canvas.min.js', root)) && fs.existsSync(new URL('admin/vendor/jspdf.umd.min.js', root)) && fs.existsSync(new URL('assets/shade-project-logo.png', root)) && fs.existsSync(new URL('assets/logo-navy.png', root)), 'files the emails and newsletter PDF need are in place');
   ok(!bad, 'admin/email.js parses');
   let bad2 = ''; try { new vm.Script(fs.readFileSync(new URL('admin/seating.js', root), 'utf8')); } catch (e) { bad2 = e.message; }
-  ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=1'), 'admin/seating.js parses and is loaded by the admin'); }
+  ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=2'), 'admin/seating.js parses and is loaded by the admin'); }
 console.log(`\n${pass} checks passed`);

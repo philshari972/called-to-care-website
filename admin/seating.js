@@ -7,6 +7,7 @@ const SEAT = (() => {
   const $ = (q) => X.$(q), esc = (v) => X.esc(v), toast = (...a) => X.toast(...a);
   const S = { data: null, year: 0, loading: false, err: '', sel: new Set(), open: null, q: '', drag: null };
   const canEdit = () => X.PERMS.dinner === 'edit';
+  const priv = () => !!X.PERMS.boardvote;   // only the vote admin sees which groups were added by hand, and adds or changes them
   const show = () => { if (X.VIEW === 'seating') X.render(); };
   const COUNTS = ['Committed', 'Invoiced', 'Partially Paid', 'Paid in Full'];
   const lines = (t) => String(t || '').split(/\r?\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -31,7 +32,7 @@ const SEAT = (() => {
     for (const p of X.DIN.payments || []) { if (p.status !== 'succeeded' || !['tickets', 'table'].includes(p.purpose) || !String(p.description || '').startsWith(Y + ' Charity Dinner')) continue;
       const m = p.meta || {}, c = X.CONTACTS.get(p.contact_id) || {}; const n = Number(m.qty) || (p.purpose === 'table' ? 10 : 1);
       out.push({ id: 'tk:' + p.id, name: m.name || c.name || 'Guest', kind: p.purpose === 'table' ? 'Table of 10' : `${n} ticket${n > 1 ? 's' : ''}`, seats: n, names: lines(m.guest_names) }); }
-    for (const m of (S.data && S.data.manual) || []) out.push({ id: 'mn:' + m.id, name: m.name, kind: 'Added by hand', seats: m.seats, names: m.names || [], manual: m });
+    for (const m of (S.data && S.data.manual) || []) out.push({ id: 'mn:' + m.id, name: m.name, kind: priv() ? 'Added by hand' : m.seats === 10 ? 'Table of 10' : `${m.seats} seat${m.seats > 1 ? 's' : ''}`, seats: m.seats, names: m.names || [], manual: priv() ? m : null });
     for (const p of out) p.people = Array.from({ length: p.seats }, (_, i) => ({ key: `${p.id}:${i}`, name: p.names[i] || '', label: p.names[i] || `Guest ${i + 1}`, party: p, table: (S.data.seats || {})[`${p.id}:${i}`] || null }));
     return out.sort((a, b) => a.name.localeCompare(b.name)); }
   const tableInfo = (n) => ({ label: '', cap: 10, ...((S.data.tables || {})[n] || {}) });
@@ -87,7 +88,7 @@ const SEAT = (() => {
     const caps = Array.from({ length: S.data.count }, (_, i) => tableInfo(i + 1).cap).reduce((a, b) => a + b, 0);
     const nums = Array.from({ length: S.data.count }, (_, i) => i + 1), stage = nums.filter((n) => n === 6 || n === 7), floor = nums.filter((n) => n !== 6 && n !== 7);
     const selSeated = [...S.sel].some((k) => (S.data.seats || {})[k]);
-    return `${head}<div class="actions">${edit ? `<button class="btn" type="button" data-st="add-manual">Add People by Hand</button><button class="btn" type="button" data-st="add-table">Add a Table</button>${S.data.count > 31 && !(seated.get(S.data.count) || []).length ? `<button class="btn" type="button" data-st="del-table">Remove Table ${S.data.count}</button>` : ''}` : '<span class="readonly">View only</span>'}<button class="btn primary" type="button" data-st="print">Print</button></div></div>
+    return `${head}<div class="actions">${edit ? `${priv() ? '<button class="btn" type="button" data-st="add-manual">Add People by Hand</button>' : ''}<button class="btn" type="button" data-st="add-table">Add a Table</button>${S.data.count > 31 && !(seated.get(S.data.count) || []).length ? `<button class="btn" type="button" data-st="del-table">Remove Table ${S.data.count}</button>` : ''}` : '<span class="readonly">View only</span>'}<button class="btn primary" type="button" data-st="print">Print</button></div></div>
     <div class="summary"><div><b>${nSeated} of ${all.length}</b><span>People seated</span></div><div><b>${used} of ${S.data.count}</b><span>Tables in use</span></div><div><b>${caps}</b><span>Seats at the tables</span></div><div><b>${tbd}</b><span>Names still to come</span></div></div>
     ${edit ? `<div class="st-bar${S.sel.size ? ' on' : ''}" role="status">${S.sel.size ? `<span><b>${S.sel.size} selected.</b> Tap a table to seat them there, or choose one:</span>` : ''}${S.sel.size ? `<span class="st-row"><select class="sel" id="st-go" aria-label="Seat them at"><option value="">Seat at…</option>${nums.map((n) => { const t = tableInfo(n), k = (seated.get(n) || []).length, nm = t.label || autoLabel(seated.get(n)); return `<option value="${n}">Table ${n}${nm ? ' · ' + esc(nm) : ''} (${k}/${t.cap})</option>`; }).join('')}</select>${selSeated ? '<button class="btn" type="button" data-st="unseat">Take Off Their Table</button>' : ''}<button class="btn" type="button" data-st="clear">Clear</button></span>` : ''}</div>` : ''}
     <div class="st-wrap"><div class="panel st-roomwrap"><div class="st-room" style="grid-template-rows:repeat(${Math.max(5, spot(S.data.count)[0])},auto)">
