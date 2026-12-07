@@ -23,6 +23,8 @@ export const earlyUrl = async () => `${SITE_URL()}/?early=${earlyKey(await setti
 
 const COUNTS = ['Committed', 'Invoiced', 'Partially Paid', 'Paid in Full'];
 export const payYear = (p) => Number((String(p.description || '').match(/^(20\d\d) Charity Dinner/) || [])[1]) || 0;
+// Seats reserved by an early buyer who is mailing a check: held until the check arrives (or staff cancel the reservation).
+export const isCheckHold = (p) => p.provider === 'check' && p.status === 'pending';
 export const paySeats = (p) => Number((p.meta || {}).qty) || (p.purpose === 'table' ? TABLE_SEATS : 1);
 // Ticket and table payments for one dinner.
 export async function ticketPayments(DY, extra = '') {
@@ -39,15 +41,16 @@ export async function seatCount(DY) {
   const sold = pays.filter((p) => p.status === 'succeeded').reduce((n, p) => n + paySeats(p), 0);
   // Someone on the payment screen right now (last 15 minutes) keeps their seats while they finish. One buyer retrying counts once.
   const fresh = new Map();
-  for (const p of pays) if (p.status === 'pending' && Date.now() - new Date(p.created_at).getTime() < 15 * 60e3) { const k = p.contact_id || p.id; fresh.set(k, Math.max(fresh.get(k) || 0, paySeats(p))); }
+  const checks = pays.filter(isCheckHold).reduce((n, p) => n + paySeats(p), 0);
+  for (const p of pays) if (p.status === 'pending' && !isCheckHold(p) && Date.now() - new Date(p.created_at).getTime() < 15 * 60e3) { const k = p.contact_id || p.id; fresh.set(k, Math.max(fresh.get(k) || 0, paySeats(p))); }
   const pending = [...fresh.values()].reduce((a, b) => a + b, 0);
   const held = s.held_seats + s.held_tables * TABLE_SEATS;
-  const left = Math.max(0, s.total - sponsors - sold - manual - held - pending);
-  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, manual, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + manual + held - s.total) };
+  const left = Math.max(0, s.total - sponsors - sold - checks - manual - held - pending);
+  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, checks, manual, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + checks + manual + held - s.total) };
 }
 
-// Seats one person has already paid for at this dinner.
+// Seats one person already has at this dinner: paid for, or reserved with a check on the way.
 export async function buyerSeats(contactId, DY) {
-  const mine = (await ticketPayments(DY, `&contact_id=eq.${contactId}&status=eq.succeeded`));
+  const mine = (await ticketPayments(DY, `&contact_id=eq.${contactId}`)).filter((p) => p.status === 'succeeded' || isCheckHold(p));
   return { seats: mine.reduce((n, p) => n + paySeats(p), 0), table: mine.some((p) => p.purpose === 'table') };
 }

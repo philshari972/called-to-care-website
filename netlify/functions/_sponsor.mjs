@@ -36,7 +36,7 @@ export const ticketGuestsUrl = (token) => `${SITE_URL()}/dinner-guests?t=${token
 // Email a ticket or table buyer the private link for their guests' names. Returns { sent, reason }.
 export async function askTicketGuests(pay, { again = true } = {}) {
   const meta = pay.meta || {}; const seats = Number(meta.qty) || (pay.purpose === 'table' ? 10 : 1);
-  if (pay.status !== 'succeeded') return { sent: false, reason: 'This purchase has not been paid.' };
+  if (pay.status !== 'succeeded' && !(pay.provider === 'check' && pay.status === 'pending')) return { sent: false, reason: 'This purchase has not been paid.' };
   let token = meta.guest_token;
   if (!token) { token = globalThis.crypto.randomUUID(); await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { meta: { ...meta, guest_token: token } } }); }
   const [c] = pay.contact_id ? await db(`contacts?id=eq.${pay.contact_id}&select=email,first_name,salutation`) : [];

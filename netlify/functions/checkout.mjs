@@ -5,6 +5,7 @@
 //   { action:'capture', orderID }  (PayPal, after the buyer approves)
 // Prices are decided here on the server, never by the browser.
 import { seatCount, earlyOk, buyerSeats, EARLY_MAX_SEATS, TABLE_SEATS } from './_tickets.mjs';
+import { nameList, ticketGuestsUrl } from './_sponsor.mjs';
 import { ticketsOpen, claimsOpen, longDate, CHECK_ADDRESS, sendEmail, emailShell, p, box, alertStaff, money as fmtMoney, esc, SITE_URL } from './_lib.mjs';
 import { db, setting, upsertContact, finalizePayment, json, fail, clean, isEmail, looksLikeBot, env, money,
   SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, dinnerYear } from './_lib.mjs';
@@ -123,13 +124,7 @@ export default async (req) => {
 
   try {
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
-    if (item.early) {   // early access: up to 10 seats (one table) for each buyer, across everything they buy
-      const had = await buyerSeats(contactId, item.year);
-      if (had.table || had.seats >= EARLY_MAX_SEATS) return fail(`You already have ${had.table ? 'a table reserved' : `${had.seats} seats`} through early access, which is the most it allows. Thank you! More seats open to everyone on December 15 at noon.`);
-      if (item.purpose === 'table' && had.seats) return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'} through early access, which is limited to ${EARLY_MAX_SEATS} seats in all. To switch to a full table, email donations@wearecalledtocare.com.`);
-      if (item.purpose === 'tickets' && had.seats + item.qty > EARLY_MAX_SEATS) { const more = EARLY_MAX_SEATS - had.seats;
-        return fail(`You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'}. Early access allows up to ${EARLY_MAX_SEATS}, so you can add ${more} more.`); }
-    }
+    if (item.early) { const no = await earlyLimit(contactId, item); if (no) return fail(no); }
     const meta = { item: b.item || b.kind, qty: item.qty, ...(item.early ? { early: true } : {}), ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
     const [pay] = await db('payments', { method: 'POST', prefer: 'return=representation', body: {
       provider: b.provider === 'paypal' ? 'paypal' : 'stripe', contact_id: contactId, purpose: item.purpose, description: item.description,
@@ -171,8 +166,49 @@ export default async (req) => {
   }
 };
 
+// Early access: up to 10 seats (one table) for each buyer, across everything they have bought or reserved. Returns the reason, or '' when fine.
+async function earlyLimit(contactId, item) {
+  const had = await buyerSeats(contactId, item.year);
+  if (had.table || had.seats >= EARLY_MAX_SEATS) return `You already have ${had.table ? 'a table reserved' : `${had.seats} seats`} through early access, which is the most it allows. Thank you! More seats open to everyone on December 15 at noon.`;
+  if (item.purpose === 'table' && had.seats) return `You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'} through early access, which is limited to ${EARLY_MAX_SEATS} seats in all. To switch to a full table, email donations@wearecalledtocare.com.`;
+  if (item.purpose === 'tickets' && had.seats + item.qty > EARLY_MAX_SEATS) return `You already have ${had.seats} ${had.seats === 1 ? 'seat' : 'seats'}. Early access allows up to ${EARLY_MAX_SEATS}, so you can add ${EARLY_MAX_SEATS - had.seats} more.`;
+  return '';
+}
+
+// Early access, pay by check: hold the seats, email where to mail the check and the guest-names link, alert staff.
+// The seats stay held until staff mark the check received (Tickets & Tables in the admin) or cancel the reservation.
+async function ticketCheck(b) {
+  const c = b.contact || {}; const email = clean(c.email, 200).toLowerCase();
+  if (!clean(c.first) || !clean(c.last) || !isEmail(email)) return fail('Please enter your first name, last name, and a valid email.');
+  if (!clean(c.street) || !clean(c.city) || !clean(c.zip)) return fail('Please enter your mailing address so we can send a thank-you note.');
+  let item; try { item = await price(b); } catch (e) { return fail(e.message); }
+  if (!item.early) return fail('Paying by check is part of early access, which has ended. Please pay online.');
+  try {
+    const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
+    const no = await earlyLimit(contactId, item); if (no) return fail(no);
+    const name = `${clean(c.first)} ${clean(c.last)}`; const seats = item.qty;
+    let names = nameList(clean(b.guests, 1000).replace(/\s*[,;]\s*/g, '\n')).slice(0, seats); if (!names.length && seats === 1) names = [name];
+    const meta = { item: b.item || b.kind, qty: seats, early: true, check: true, guests: clean(b.guests, 1000), name,
+      guest_token: globalThis.crypto.randomUUID(), guest_names: names.join('\n'), guests_asked_at: new Date().toISOString() };
+    await db('payments', { method: 'POST', body: { provider: 'check', contact_id: contactId, purpose: item.purpose, description: item.description, amount: item.amount, status: 'pending', method: 'Check', meta } });
+    const what = item.purpose === 'table' ? 'table of 10' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`; const link = ticketGuestsUrl(meta.guest_token);
+    const html = emailShell({ preheader: `Your ${what} is reserved. Here's where to mail your check.`, heading: `Thank you, ${esc(clean(c.first))}!`,
+      bodyHtml: p(`Your <b>${esc(what)}</b> for the ${item.year} Charity Dinner &amp; Auction ${item.purpose === 'table' || seats === 1 ? 'is' : 'are'} reserved. We can't wait to see you.`)
+        + box([['Reserved', esc(item.purpose === 'table' ? 'Table of 10' : `${seats} ${seats === 1 ? 'ticket' : 'tickets'}`)], ['Amount', fmtMoney(item.amount)], ['Pay by', 'Check']])
+        + p('<b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:')
+        + `<div style="margin:0 0 16px;padding:16px 20px;border-left:4px solid #E2197A;background:#FBF8F4;font-size:16px;line-height:24px;">${CHECK_ADDRESS.map(esc).join('<br>')}</div>`
+        + p(`Write "${item.year} Dinner Tickets" in the memo. We'll email your receipt when it arrives.`)
+        + (names.length >= seats ? '' : p(`So we can have your seats ready, please tell us who is coming. Add the names you know now and come back to the same link anytime.`) + `<p style="margin:0 0 16px;"><a href="${link}" style="color:#1E5F82;font-weight:700;">Add your guest names</a></p>`),
+      reason: "You're receiving this because you reserved seats for the Charity Dinner & Auction on wearecalledtocare.com." });
+    await sendEmail({ to: email, subject: `Your Charity Dinner ${item.purpose === 'table' ? 'table is' : seats === 1 ? 'seat is' : 'seats are'} reserved: mailing your check`, html, template: 'ticket-check', contactId }).catch((e) => console.error('ticket check email', e.message));
+    await alertStaff(`Dinner seats reserved by check: ${name} (${what})`, [`${esc(name)} (${esc(email)}) reserved a <b>${esc(what)}</b> through early access and is mailing a check.`, 'When the check arrives, open the reservation in Tickets &amp; Tables and press Mark Check Received.'], `${SITE_URL()}/admin/?dashboard=1#dinner`).catch(() => {});
+    return json({ ok: true, reserved: true, seats, amount: fmtMoney(item.amount) });
+  } catch (e) { console.error('ticket check failed', e.message); return fail('Sorry, we could not reserve your seats just now. Please try again in a few minutes or contact us.', 500); }
+}
+
 // Sponsor now, pay by check: reserve the sponsorship, email mailing instructions, alert staff.
 async function pledge(b) {
+  if (b.kind === 'tickets' || b.kind === 'table') return ticketCheck(b);
   const DY = await dinnerYear();
   if (b.kind !== 'sponsorship') return fail('Checks are for sponsorships. Please pay online.');
   const c = b.contact || {}; const email = clean(c.email, 200).toLowerCase();

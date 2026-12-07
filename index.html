@@ -6,6 +6,9 @@
    to join the Shade Project. It switches itself off at midnight going into Thursday. Add ?gt=1 to the address to preview it. */
 (function(){try{var d=new Date().toLocaleDateString('en-CA',{timeZone:'America/Chicago'}),q=/[?&]gt=1\b/.test(location.search);
 if(d==='2026-12-01'||d==='2026-12-02'||q){var h=document.documentElement;h.classList.add('gt-on');if(d==='2026-12-02')h.classList.add('gt-day2');}}catch(e){}})();
+/* Charity Dinner season: until the dinner (March 13, 2027) the top of the homepage announces the dinner and its tickets.
+   Before tickets open it says when they go on sale; once they are open it says they are on sale now. It switches itself off the day after the dinner. */
+(function(){try{var h=document.documentElement;if(!h.classList.contains('gt-on')&&Date.now()<Date.parse('2027-03-14T12:00:00Z'))h.classList.add('dn-on');}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -617,6 +620,13 @@ footer p{color:var(--sky);font-size:.95rem}
 
 /* Giving Tuesday homepage switch (set by the script at the very top of this page) */
 html:not(.gt-on) .gt-only{display:none!important}html.gt-on .gt-hide{display:none!important}
+html:not(.dn-on) .dn-only{display:none!important}html.dn-on .dn-hide{display:none!important}
+html.dn-on .hero-line{max-width:19ch}
+@media (max-width:760px){.dn-wide{display:none}html.dn-on .hero-line{max-width:none}.hero-sub{display:none}}
+.hero-sub{max-width:34rem;margin:0;color:#fff;font-size:1.05rem;line-height:1.55;animation:rise .9s .4s cubic-bezier(.2,.7,.2,1) both}
+.hero-badge .core.date{font-family:var(--serif);font-size:1rem;line-height:1;display:grid;place-content:center;justify-items:center;gap:2px}
+.hero-badge .core.date b{font-weight:400;font-size:2.5rem;line-height:.9}
+.hero-badge .core.date span{font-family:var(--mono);font-size:.62rem;letter-spacing:.16em;text-transform:uppercase}
 html:not(.gt-day2) .gt-d2{display:none}html.gt-day2 .gt-d1{display:none}
 /* Lemonade stand switch: add class lemonade-on to <html> to bring it back */
 html:not(.lemonade-on) .lemon{display:none!important}
@@ -758,22 +768,35 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     <div class="hero-media"><img class="hero-bg" src="assets/kids-outdoors.jpg" alt="A brother and sister smiling outdoors" width="1800" height="1200" fetchpriority="high"><div class="hero-shade" aria-hidden="true"></div></div>
     <div class="wrap hero-in">
       <div class="hero-top">
-        <span class="label c-pinkl gt-hide">A foster care ministry · Plano, Illinois</span>
+        <span class="label c-pinkl gt-hide dn-hide">A foster care ministry · Plano, Illinois</span>
+        <span class="label c-pinkl dn-only"><span class="dn-wide">Sixth annual </span>Charity Dinner &amp; Auction · March 13, 2027</span>
         <span class="label c-pinkl gt-only">Giving Tuesday · <span class="gt-d1">Today</span><span class="gt-d2">There is still time to give</span></span>
         <img class="hero-mark" src="assets/logo-white.png" alt="We Are Called to Care · 1 John 3:16, 18" width="778" height="189">
       </div>
       <div class="hero-bottom">
-        <p class="hero-line gt-hide">Not everyone is called to foster.<br><em class="it c-pinkl">Everyone</em> is called to care.</p>
-        <div class="pills gt-hide"><a class="pill p-pink" href="#get-involved">Find your place</a><a class="pill p-line c-white" href="#donate">Give today</a></div>
+        <p class="hero-line gt-hide dn-hide">Not everyone is called to foster.<br><em class="it c-pinkl">Everyone</em> is called to care.</p>
+        <div class="pills gt-hide dn-hide"><a class="pill p-pink" href="#get-involved">Find your place</a><a class="pill p-line c-white" href="#donate">Give today</a></div>
+        <p class="hero-line dn-only tix-off">Charity Dinner tickets go on sale <em class="it c-pinkl">December&nbsp;15 at&nbsp;noon.</em></p>
+        <p class="hero-line dn-only tix-on">Charity Dinner tickets are <em class="it c-pinkl">on&nbsp;sale&nbsp;now.</em></p>
+        <p class="hero-sub dn-only">Join us Saturday, March 13, 2027 at Whitetail Ridge Golf Club in Yorkville: dinner, an auction, and an evening for foster and adoptive families.</p>
+        <div class="pills dn-only"><a class="pill p-pink" href="#charity-dinner" data-anchor="tickets"><span class="tix-off">See the details</span><span class="tix-on">Get your tickets</span></a><a class="pill p-line c-white" href="#charity-dinner" data-anchor="sponsors">Become a sponsor</a></div>
         <p class="hero-line gt-only">Be the <em class="it c-pinkl">shade</em><br>for a foster family.</p>
         <p class="gt-only" style="max-width:34rem;margin:0 0 18px;color:#fff;font-size:1.05rem;line-height:1.55">Our monthly donors are the Shade Project: steady cover for foster and adoptive families, all year long.</p>
         <div class="pills gt-only"><a class="pill p-pink" href="/shade" data-shade>Join the Shade Project</a><a class="pill p-line c-white" href="#donate">Give once</a></div>
       </div>
     </div>
-    <div class="badge hero-badge" aria-hidden="true">
+    <div class="badge hero-badge dn-hide" aria-hidden="true">
       <svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp">Until all kids have a family •</textPath></text></svg>
       <div class="core c-white">C2C</div>
     </div>
+    <a class="badge hero-badge dn-only tix-off" href="#charity-dinner" data-anchor="tickets" aria-label="Charity Dinner tickets go on sale December 15 at noon">
+      <svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp2" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp2">Tickets on sale at noon •</textPath></text></svg>
+      <div class="core date c-white" aria-hidden="true"><span>Dec</span><b>15</b></div>
+    </a>
+    <a class="badge hero-badge dn-only tix-on" href="#charity-dinner" data-anchor="tickets" aria-label="Charity Dinner tickets are on sale now">
+      <svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp3" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp3">Tickets on sale now • March 13 •</textPath></text></svg>
+      <div class="core date c-white" aria-hidden="true"><span>Mar</span><b>13</b></div>
+    </a>
   </div>
 
   <section class="b-teal">
@@ -1880,7 +1903,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
           <div class="co-total"><span>Total</span><span id="coTotal" class="price">$0</span></div>
           <div class="q" id="coHowWrap" hidden><span class="lbl">How Would You Like to <span class="nw">Pay?</span></span>
             <div class="choices inline"><label class="choice" for="co-how1"><input type="radio" id="co-how1" name="how" value="online" checked> Pay online now</label><label class="choice" for="co-how2"><input type="radio" id="co-how2" name="how" value="check"> Mail a check</label></div>
-            <div class="check-note" id="coCheckNote" hidden><b>Make your check payable to We Are Called to Care, NFP</b> and mail it to:<br>Called to Care<br>15450 State Route 47<br>Newark, IL 60541<br><span class="hint">We'll reserve your sponsorship now and email these details to you.</span></div></div>
+            <div class="check-note" id="coCheckNote" hidden><b>Make your check payable to We Are Called to Care, NFP</b> and mail it to:<br>Called to Care<br>15450 State Route 47<br>Newark, IL 60541<br><span class="hint" id="coCheckHint">We'll reserve your sponsorship now and email these details to you.</span></div></div>
           <input class="hp" name="c2c_hp_x7" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore aria-hidden="true">
           <div class="co-pay">
             <button class="pill p-hot" type="submit" id="coNext">Continue to Payment</button>
@@ -2108,7 +2131,8 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       const dl=$('coDisplayWrap').querySelector('.lbl'); dl.dataset.orig=dl.dataset.orig||dl.innerHTML;
       dl.innerHTML=isBasket?'Name to Show on the <span class="nw">Basket (optional)</span>':isPartner?'Business or Church <span class="nw">Name<span class="req">*</span></span>':isStand?'Who Ran the <span class="nw">Stand? (optional)</span>':dl.dataset.orig; $('co-display').placeholder=isBasket?'Leave blank to give quietly':isPartner?'Your business or church':isStand?'Kids\' first names, a family, or a group':'Company, family, or individual';
       $('coGuestsWrap').hidden=!(isTicket||isTable||['legacy','gold','platinum','diamond'].includes(o.item));
-      const isSp=o.kind==='sponsorship'; $('coHowWrap').hidden=!isSp; $('co-how1').checked=true;
+      const isSp=o.kind==='sponsorship'; $('coHowWrap').hidden=!(isSp||((isTicket||isTable)&&!!C2C.early)); $('co-how1').checked=true;   /* early-access buyers may mail a check for their seats */
+      $('coCheckHint').textContent=isSp?"We'll reserve your sponsorship now and email these details to you.":"We'll hold your seats now and email these details to you. Your seats are confirmed when your check arrives.";
       $('coBkWrap').hidden=!(isBasket&&claimsOn()); $(o.claim&&isBasket&&claimsOn()?'co-bk2':'co-bk1').checked=true;
       if(isBasket) $('coClaimNote').innerHTML=`<b>We'll hold this basket for you.</b> Fill it with what's on its list and bring or send it in by <b>${esc(claimBy())}</b>. We'll email you the list and drop-off details. Nothing is charged.`;
       howUpd();
@@ -2204,10 +2228,11 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       const n=Math.round(+q.get('amount')); const amt=n>=5&&n<=10000?n:50; history.replaceState(null,'',location.pathname+'#donate');
       setTimeout(()=>C2C.openShade(amt),350);});
     document.addEventListener('click',e=>{const a=e.target.closest('[data-shade]');if(!a)return;e.preventDefault();C2C.openShade(50);});
-    const byCheck=()=>cur&&cur.kind==='sponsorship'&&$('co-how2').checked;
+    const isSeats=()=>cur&&(cur.kind==='tickets'||cur.kind==='table');
+    const byCheck=()=>cur&&(cur.kind==='sponsorship'||(isSeats()&&!!C2C.early))&&$('co-how2').checked;
     const claiming=()=>cur&&cur.kind==='basket'&&!$('coBkWrap').hidden&&$('co-bk2').checked;
     function howUpd(){const c=byCheck(), k=claiming();$('coCheckNote').hidden=!c;$('coClaimNote').hidden=!k;
-      $('coNext').textContent=c?'Reserve My Sponsorship':k?'Claim This Basket':'Continue to Payment';$('coPaypal').style.display=c||k?'none':'';
+      $('coNext').textContent=c?(isSeats()?'Reserve My Seats':'Reserve My Sponsorship'):k?'Claim This Basket':'Continue to Payment';$('coPaypal').style.display=c||k?'none':'';
       document.querySelector('#checkout .co-total').style.display=k?'none':'';
       if(cur&&cur.kind==='basket'){$('coTitle').textContent=k?'Claim a Basket':'Give a Basket';$('coPrice').textContent=k?'Fill it yourself':fmt(cur.price);}}
     ['co-how1','co-how2','co-bk1','co-bk2'].forEach(id=>$(id).addEventListener('change',howUpd));
@@ -2239,8 +2264,9 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
           step('done');}catch(x){$('coErr').textContent=x.message}finally{C2C.busy(b,false);howUpd()}return}
       if(byCheck()){const b=$('coNext');C2C.busy(b,true,'Reserving…');
         try{const r=await C2C.api('checkout',{...payload('check'),action:'pledge'});
-          $('coDoneMsg').innerHTML=`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(cur.name)}</b> (${fmt(cur.price)}) is reserved.`;
-          $('coDoneNote').innerHTML=`<span class="check-note" style="display:block"><b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:<br>Called to Care<br>15450 State Route 47<br>Newark, IL 60541<br>Memo: 2027 Dinner Sponsor</span><br>We emailed these details to ${esc(f.email.value)}. Questions? donations@wearecalledtocare.com`;
+          const seats=isSeats(), what=seats?(cur.kind==='table'?'table of 10':`${r.seats} ${r.seats===1?'seat':'seats'}`):'';
+          $('coDoneMsg').innerHTML=seats?`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(what)}</b> (${esc(r.amount)}) ${cur.kind==='table'||r.seats===1?'is':'are'} reserved.`:`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(cur.name)}</b> (${fmt(cur.price)}) is reserved.`;
+          $('coDoneNote').innerHTML=`<span class="check-note" style="display:block"><b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:<br>Called to Care<br>15450 State Route 47<br>Newark, IL 60541<br>Memo: 2027 Dinner ${seats?'Tickets':'Sponsor'}</span><br>We emailed these details${seats?" and a link for your guests' names":''} to ${esc(f.email.value)}. Questions? donations@wearecalledtocare.com`;
           step('done');}catch(x){$('coErr').textContent=x.message}finally{C2C.busy(b,false);howUpd()}return}
       const b=$('coNext'); C2C.busy(b,true,'One moment…');
       try{

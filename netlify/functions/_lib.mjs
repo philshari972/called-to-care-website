@@ -225,7 +225,9 @@ export async function finalizePayment(payment, { method } = {}) {
       contact_id: payment.contact_id, year: DY, present: false, ticket_type: anyTable ? 'Table of 10' : 'Tickets', guests: all, source: 'Website' } });
     // Their private page for guest names: keep any names typed at checkout; one ticket is assumed to be the buyer.
     try {
-      const S = await import('./_sponsor.mjs'); let names = S.nameList(String(meta.guests || '').replace(/\s*[,;]\s*/g, '\n')).slice(0, seats);
+      const S = await import('./_sponsor.mjs');
+      // A check reservation already has its link and any names the buyer added while the check was in the mail: keep them.
+      let names = (meta.guest_token ? S.nameList(meta.guest_names) : S.nameList(String(meta.guests || '').replace(/\s*[,;]\s*/g, '\n'))).slice(0, seats);
       if (!names.length && seats === 1 && meta.name) names = [String(meta.name).trim()];
       Object.assign(meta, { guest_token: meta.guest_token || globalThis.crypto.randomUUID(), guest_names: names.join('\n'), guests_asked_at: new Date().toISOString() });
       await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { meta } });

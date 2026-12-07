@@ -35,7 +35,8 @@ async function holder(t) {
       intro: lv ? `${esc(sp.sponsor_name || 'Your sponsorship')}: your <b>${esc(lv.name)}</b> sponsorship includes <b>${esc(lv.seating)}</b>` : '', tag: `${sp.year} ${sp.level}`, admin: '#sponsors',
       save: (names) => db(`sponsorships?id=eq.${sp.id}`, { method: 'PATCH', body: { guest_names: names.join('\n'), guests_at: new Date().toISOString() } }) }; }
   let pay; try { [pay] = await db(`payments?meta->>guest_token=eq.${t}&select=*`); } catch { pay = null; }
-  if (!pay || pay.status !== 'succeeded' || !['tickets', 'table'].includes(pay.purpose)) return null;
+  const held = pay && pay.provider === 'check' && pay.status === 'pending';   // reserved, check on the way
+  if (!pay || !(pay.status === 'succeeded' || held) || !['tickets', 'table'].includes(pay.purpose)) return null;
   const meta = pay.meta || {}; const seats = Number(meta.qty) || (pay.purpose === 'table' ? 10 : 1);
   const what = pay.purpose === 'table' ? 'a table for 10 guests' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`;
   return { who: meta.name || 'A guest', year: (String(pay.description || '').match(/^(20\d\d)/) || [])[1] || '', seats, names: nameList(meta.guest_names), ticket: true,

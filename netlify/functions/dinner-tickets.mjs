@@ -4,10 +4,12 @@
 //   POST { action: 'new-link' }                                    -> a new early-access link (the old one stops working at once)
 //   POST { action: 'remind', payment_id }                          -> email that buyer their guest-names link
 //   POST { action: 'save-names', payment_id, names }               -> staff type in guest names for a buyer
+//   POST { action: 'check-received', payment_id }                  -> a mailed check arrived: mark the reservation paid and email the receipt
+//   POST { action: 'check-cancel', payment_id }                    -> cancel a check reservation; its seats go back on sale
 //   POST { action: 'seating' }                                     -> the seating chart: tables, who sits where, people added by hand
 //   POST { action: 'seating-ops', ops: [...] }                     -> small changes to the chart, applied to the latest saved copy so two people can work at once:
 //        ['seat', personKey, table|null]  ['table', n, {label, cap}]  ['count', n]  ['manual', {id, name, seats, names}]  ['unmanual', id]
-import { db, json, fail, staffLevel, setting, ticketsOpen, TICKETS_OPEN_AT, dinnerYear, clean } from './_lib.mjs';
+import { db, json, fail, staffLevel, setting, ticketsOpen, TICKETS_OPEN_AT, dinnerYear, clean, finalizePayment } from './_lib.mjs';
 import { seatCount, cleanSeats, earlyUrl, SEATS_KEY, EARLY_REV, paySeats, EARLY_CLOSE_AT, EARLY_MAX_SEATS } from './_tickets.mjs';
 import { askTicketGuests, nameList } from './_sponsor.mjs';
 
@@ -61,6 +63,16 @@ export default async (req) => {
       await put(SEATS_KEY, cleanSeats(b)); return json(await summary(lv));
     }
     if (b.action === 'new-link') { await put(EARLY_REV, (Number(await setting(EARLY_REV, 0)) || 0) + 1); return json(await summary(lv)); }
+    if (b.action === 'check-received' || b.action === 'check-cancel') {
+      if (!/^[0-9a-f-]{36}$/i.test(b.payment_id || '')) return fail('Unknown reservation');
+      const [pay] = await db(`payments?id=eq.${b.payment_id}&select=*`);
+      if (!pay || !['tickets', 'table'].includes(pay.purpose) || pay.provider !== 'check') return fail('Reservation not found', 404);
+      if (pay.status !== 'pending') return fail(pay.status === 'succeeded' ? 'This check was already marked received.' : 'This reservation was already cancelled.');
+      if (b.action === 'check-cancel') { await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: { status: 'canceled' } }); return json({ ok: true, status: 'canceled' }); }
+      await finalizePayment(pay, { method: 'Check' });
+      const [done] = await db(`payments?id=eq.${pay.id}&select=*`);
+      return json({ ok: true, status: done.status, receipt: done.receipt_no, paid_at: done.paid_at });
+    }
     if (b.action === 'remind' || b.action === 'save-names') {
       if (!/^[0-9a-f-]{36}$/i.test(b.payment_id || '')) return fail('Unknown purchase');
       const [pay] = await db(`payments?id=eq.${b.payment_id}&select=*`);

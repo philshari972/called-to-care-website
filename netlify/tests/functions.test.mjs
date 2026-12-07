@@ -249,6 +249,22 @@ console.log('dinner tickets: seats, early access, guest names');
   auto = await remind(new Date(Date.now() + 15 * 864e5)); ok(auto.sort().join() === 'ann@tix.com,cal@tix.com', 'after two weeks, only buyers with empty seats are reminded');
   ok((await remind(new Date(Date.now() + 13 * 864e5))).length === 0 && (await remind(new Date(Date.now() + 15 * 864e5))).length === 2, 'and then not again until another two weeks pass');
   T.events.push({ id: uid(), kind: 'dinner', starts_at: '2027-03-13T23:00:00Z' }); ok((await remind(new Date('2027-03-20T15:00:00Z'))).length === 0, 'reminders stop once the dinner is over'); T.events.pop();
+  // early access, paying by check
+  { const chk = async (n, kind, qty, early) => { const x = await post(checkout, { action: 'pledge', kind, item: kind === 'table' ? 'table' : 'ticket', qty, early, contact: who(n) }); return { status: x.status, ...(await x.json()) }; };
+    const before = (await st({ action: 'summary' })).seats; const e0 = sent.length;
+    o = await chk('Gus', 'tickets', 4); ok(o.status === 400 && /December 15/.test(o.error), 'a check reservation needs the early-access link');
+    o = await chk('Gus', 'tickets', 4, key); const hold = T.payments.find((x) => x.provider === 'check' && x.meta.name === 'Gus Buyer'); const mail = sent.slice(e0).find((e) => e.to[0] === 'gus@tix.com');
+    ok(o.ok && o.reserved && o.seats === 4 && hold && hold.status === 'pending' && Number(hold.amount) === 400 && hold.meta.check === true && /^[0-9a-f-]{36}$/.test(hold.meta.guest_token), 'an early buyer can reserve seats and mail a check');
+    ok(mail && /mailing your check/.test(mail.subject) && mail.html.includes('We Are Called to Care, NFP') && mail.html.includes('15450 State Route 47') && mail.html.includes('$400') && mail.html.includes(`/dinner-guests?t=${hold.meta.guest_token}`) && sent.slice(e0).some((e) => /reserved by check: Gus Buyer \(4 seats\)/.test(e.subject)), 'they are emailed where to mail it and their guest link, and staff are told');
+    v = await st({ action: 'summary' }); ok(v.seats.checks === 4 && v.seats.sold === before.sold && v.seats.left === before.left - 4, 'the reserved seats are held, and not counted as sold');
+    o = await chk('Gus', 'tickets', 7, key); ok(o.status === 400 && /already have 4 seats.*add 6 more/.test(o.error), 'a check reservation counts toward the one-table limit');
+    pg = await guests(new Request('https://x/dinner-guests?t=' + hold.meta.guest_token, { method: 'POST', body: new URLSearchParams([['guest', 'Gus Buyer'], ['guest', 'Ivy Buyer']]).toString() })); ok(pg.status === 200 && hold.meta.guest_names === 'Gus Buyer\nIvy Buyer', 'they can add guest names while the check is in the mail');
+    ok((await st({ action: 'check-received', payment_id: hold.id }, 'Bearer viewer-jwt')).status === 403, 'view-only staff cannot mark a check received');
+    const r1 = sent.length; v = await st({ action: 'check-received', payment_id: hold.id }); const rcpt = sent.slice(r1).find((e) => e.to[0] === 'gus@tix.com');
+    ok(v.ok && hold.status === 'succeeded' && hold.method === 'Check' && hold.receipt_no && hold.meta.guest_names === 'Gus Buyer\nIvy Buyer' && rcpt && /receipt/i.test(rcpt.subject), 'when the check arrives staff mark it received: it becomes paid, the receipt goes out, and the names are kept');
+    v = await st({ action: 'summary' }); ok(v.seats.checks === 0 && v.seats.sold === before.sold + 4 && (await st({ action: 'check-received', payment_id: hold.id })).status === 400, 'the seats move from reserved to sold, and a check cannot be received twice');
+    o = await chk('Hal', 'table', 1, key); const h2 = T.payments.find((x) => x.provider === 'check' && x.meta.name === 'Hal Buyer'); const mid = (await st({ action: 'summary' })).seats.left;
+    v = await st({ action: 'check-cancel', payment_id: h2.id }); ok(o.ok && v.ok && h2.status === 'canceled' && (await st({ action: 'summary' })).seats.left === mid + 10 && (await guests(new Request('https://x/dinner-guests?t=' + h2.meta.guest_token))).status === 404, 'cancelling a reservation puts its seats back on sale and switches off its guest link'); }
   // the seating chart
   v = await st({ action: 'seating' }, 'Bearer viewer-jwt'); ok(v.ok && v.year === 2027 && v.seating.count === 31 && !Object.keys(v.seating.seats).length, 'the seating chart starts with the 31 tables on the printed chart and nobody seated');
   ok((await st({ action: 'seating-ops', ops: [['seat', `tk:${calPay.id}:0`, 6]] }, 'Bearer viewer-jwt')).status === 403, 'view-only staff cannot move people');
@@ -675,5 +691,5 @@ console.log('pages');
   ok(fs.existsSync(new URL('admin/vendor/html2canvas.min.js', root)) && fs.existsSync(new URL('admin/vendor/jspdf.umd.min.js', root)) && fs.existsSync(new URL('assets/shade-project-logo.png', root)) && fs.existsSync(new URL('assets/logo-navy.png', root)), 'files the emails and newsletter PDF need are in place');
   ok(!bad, 'admin/email.js parses');
   let bad2 = ''; try { new vm.Script(fs.readFileSync(new URL('admin/seating.js', root), 'utf8')); } catch (e) { bad2 = e.message; }
-  ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=2'), 'admin/seating.js parses and is loaded by the admin'); }
+  ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=3'), 'admin/seating.js parses and is loaded by the admin'); }
 console.log(`\n${pass} checks passed`);

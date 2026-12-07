@@ -29,7 +29,7 @@ const SEAT = (() => {
   function parties() { const out = [], Y = S.year;
     for (const s of X.DIN.spons || []) { const n = X.SEATS[s.level]; if (s.year !== Y || !n || !COUNTS.includes(s.status)) continue;
       const c = X.cById(s.cid) || {}; out.push({ id: 'sp:' + s.id, name: s.name || c.name || 'Sponsor', kind: `${s.level} sponsor`, seats: n, names: lines(s.guests) }); }
-    for (const p of X.DIN.payments || []) { if (p.status !== 'succeeded' || !['tickets', 'table'].includes(p.purpose) || !String(p.description || '').startsWith(Y + ' Charity Dinner')) continue;
+    for (const p of X.DIN.payments || []) { if (!(p.status === 'succeeded' || (p.provider === 'check' && p.status === 'pending')) || !['tickets', 'table'].includes(p.purpose) || !String(p.description || '').startsWith(Y + ' Charity Dinner')) continue;
       const m = p.meta || {}, c = X.CONTACTS.get(p.contact_id) || {}; const n = Number(m.qty) || (p.purpose === 'table' ? 10 : 1);
       out.push({ id: 'tk:' + p.id, name: m.name || c.name || 'Guest', kind: p.purpose === 'table' ? 'Table of 10' : `${n} ticket${n > 1 ? 's' : ''}`, seats: n, names: lines(m.guest_names) }); }
     for (const m of (S.data && S.data.manual) || []) out.push({ id: 'mn:' + m.id, name: m.name, kind: priv() ? 'Added by hand' : m.seats === 10 ? 'Table of 10' : `${m.seats} seat${m.seats > 1 ? 's' : ''}`, seats: m.seats, names: m.names || [], manual: priv() ? m : null });
