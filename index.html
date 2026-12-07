@@ -1858,6 +1858,37 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
 </footer>
 
   <!-- checkout drawer -->
+  <div class="co" id="waitlist" hidden>
+    <button class="scrim" type="button" data-close aria-label="Close the waiting list form"></button>
+    <div class="co-panel" role="dialog" aria-modal="true" aria-labelledby="wlTitle">
+      <button class="co-x" type="button" data-close aria-label="Close the waiting list form">×</button>
+      <form id="wlForm" class="apply" novalidate style="box-shadow:none;max-width:none">
+        <div class="fs">
+          <span class="label" style="color:var(--pink);padding-right:44px;line-height:1.8">Charity Dinner &amp; Auction · March 13, 2027</span>
+          <h2 class="d3 c-navy" id="wlTitle">Join the waiting list</h2>
+          <p style="margin:0" id="wlLede">Every seat is spoken for right now. Tell us what you are hoping for, and if seats open up we will contact you in the order requests came in. There is nothing to pay today.</p>
+          <div class="q"><span class="lbl">I'm Hoping For</span>
+            <div class="co-amts" role="group" aria-label="Seats or tables"><button type="button" data-wlwant="seats">Seats</button><button type="button" data-wlwant="tables">Tables of 10</button></div></div>
+          <label class="q" for="wl-qty"><span class="lbl" id="wlQtyLbl">How Many <span class="nw">Seats?<span class="req">*</span></span></span><input id="wl-qty" name="qty" type="number" min="1" max="50" value="2" inputmode="numeric" required></label>
+          <div class="c2">
+            <label class="q" for="wl-first"><span class="lbl">First <span class="nw">Name<span class="req">*</span></span></span><input id="wl-first" name="first_name" autocomplete="given-name" required></label>
+            <label class="q" for="wl-last"><span class="lbl">Last <span class="nw">Name<span class="req">*</span></span></span><input id="wl-last" name="last_name" autocomplete="family-name" required></label>
+          </div>
+          <label class="q" for="wl-email"><span class="lbl"><span class="nw">Email<span class="req">*</span></span></span><input id="wl-email" name="email" type="email" autocomplete="email" required></label>
+          <label class="q" for="wl-phone"><span class="lbl">Cell Phone</span><span class="hint">So we can reach you quickly if seats open close to the dinner.</span><input id="wl-phone" name="phone" type="tel" autocomplete="tel" placeholder="(000) 000-0000"></label>
+          <label class="q" for="wl-note"><span class="lbl">Anything We Should Know?</span><span class="hint">For example, "we would take 6 seats if 8 are not open."</span><textarea id="wl-note" name="note" maxlength="600"></textarea></label>
+          <div><button class="pill p-hot" type="submit">Join the Waiting List</button></div>
+          <span class="hint err" id="wlErr" role="alert"></span>
+        </div>
+      </form>
+      <div class="done-card" id="wlDone" hidden>
+        <span class="label" style="color:var(--pink)">You're on the list</span>
+        <h2 class="d3 c-navy">We saved your place.</h2>
+        <p id="wlDoneMsg"></p>
+        <button class="pill p-navy" type="button" data-close>Close</button>
+      </div>
+    </div>
+  </div>
   <div class="co" id="checkout" hidden>
     <button class="scrim" type="button" data-close aria-label="Close checkout"></button>
     <div class="co-panel" role="dialog" aria-modal="true" aria-labelledby="coTitle">
@@ -2132,12 +2163,31 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     };
     document.querySelectorAll('.pick').forEach(b=>b.addEventListener('click',()=>C2C.openCheckout({kind:b.dataset.item==='ticket'?'tickets':b.dataset.item==='table'?'table':'sponsorship',item:b.dataset.item,name:b.dataset.name,price:+b.dataset.price,qty:!!b.dataset.qty})));
     $('co-qty').addEventListener('input',upd);
-    // Seats left: say so when the room is nearly full, and switch the buttons off when it is full.
+    // Seats left: say so when the room is nearly full. When it is full, the buttons turn into the waiting list.
     C2C.ready.then(c=>{const left=c&&c.seatsLeft; if(left==null) return; const n=$('tixLeft'), tk=document.querySelector('#tickets .pick[data-item="ticket"]'), tb=document.querySelector('#tickets .pick[data-item="table"]');
-      if(left<=0){[tk,tb].forEach(b=>{if(b){b.disabled=true;b.textContent='Sold Out';}}); n.textContent='The dinner is sold out. Email donations@wearecalledtocare.com to join the waiting list.'; n.hidden=false; return;}
-      if(left<10&&tb){tb.disabled=true;tb.textContent='No Full Tables Left';}
-      if(left<=40){n.textContent=left===1?'Only 1 seat left.':`Only ${left} seats left.`; n.hidden=false;}
+      const toWait=(b,want)=>{if(!b)return;const w=b.cloneNode(false);w.classList.remove('pick');w.textContent='Join the Waiting List';w.addEventListener('click',()=>C2C.openWaitlist(want,left));b.replaceWith(w);};
+      if(left<=0){toWait(tk,'seats');toWait(tb,'tables'); n.textContent='The dinner is sold out. Join the waiting list and we will contact you if seats open up.'; n.hidden=false; return;}
+      if(left<10&&tb){toWait(tb,'tables');}
+      if(left<=40){n.textContent=(left===1?'Only 1 seat left.':`Only ${left} seats left.`)+(left<10?' No full tables are left, but you can join the waiting list for one.':''); n.hidden=false;}
     });
+    // Waiting list panel
+    (function(){const w=$('waitlist'),wf=$('wlForm'); if(!w||!wf) return; let want='seats';
+      const setWant=v=>{want=v;w.querySelectorAll('[data-wlwant]').forEach(b=>b.classList.toggle('on',b.dataset.wlwant===v));$('wlQtyLbl').innerHTML=`How Many <span class="nw">${v==='tables'?'Tables':'Seats'}?<span class="req">*</span></span>`;const q=$('wl-qty');q.max=v==='tables'?10:50;if(v==='tables'&&+q.value>10)q.value=1;};
+      const shut=()=>{w.hidden=true;document.body.classList.remove('locked');};
+      C2C.openWaitlist=(v,left)=>{wf.hidden=false;$('wlDone').hidden=true;$('wlErr').textContent='';$('wl-qty').value=v==='tables'?1:2;setWant(v||'seats');
+        $('wlLede').textContent=left>0?`Only ${left} ${left===1?'seat is':'seats are'} open right now. Tell us what you are hoping for, and if more open up we will contact you in the order requests came in. There is nothing to pay today.`:'Every seat is spoken for right now. Tell us what you are hoping for, and if seats open up we will contact you in the order requests came in. There is nothing to pay today.';
+        w.hidden=false;document.body.classList.add('locked');setTimeout(()=>$('wl-first').focus(),60);};
+      w.addEventListener('click',e=>{const b=e.target.closest('[data-wlwant]');if(b)return setWant(b.dataset.wlwant);if(e.target.closest('[data-close]'))shut();});
+      document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!w.hidden)shut();});
+      phoneFmt(wf.phone);['input','change'].forEach(t=>wf.addEventListener(t,e=>{const q=e.target.closest('.q');if(q)clearQ(q)}));
+      wf.addEventListener('submit',async e=>{e.preventDefault();const err=$('wlErr');const first=checkForm(wf);if(first)return showFirst(first,err);
+        const fd=new FormData(wf),qty=Math.floor(+fd.get('qty'));if(!(qty>=1&&qty<=(want==='tables'?10:50))){err.textContent=want==='tables'?'Please choose 1 to 10 tables.':'Please choose 1 to 50 seats.';return}
+        err.textContent='';const b=wf.querySelector('[type=submit]');C2C.busy(b,true);let r;
+        try{r=await C2C.api('dinner-waitlist',{first_name:fd.get('first_name'),last_name:fd.get('last_name'),email:fd.get('email'),phone:fd.get('phone'),want,qty,note:fd.get('note'),early:C2C.early||'',t:C2C.t,website:hp(wf)});}catch(x){err.textContent=x.message;C2C.busy(b,false);return}
+        const what=want==='tables'?`${qty} ${qty===1?'table':'tables'} of 10`:`${qty} ${qty===1?'seat':'seats'}`;
+        $('wlDoneMsg').textContent=`Thank you, ${fd.get('first_name')}. We have you down for ${what}${r&&r.place>1?`, number ${r.place} in line`:r&&r.place===1?', first in line':''}. A confirmation is on its way to ${fd.get('email')}, and we will contact you if seats open up.`;
+        wf.hidden=true;$('wlDone').hidden=false;C2C.busy(b,false);wf.reset();});
+    })();
     // Early-access visitors came to buy: put the tickets first, right under the menu, with the invitation below.
     C2C.ready.then(c=>{ if(!(c&&c.early)) return; const t=$('tickets'), pg=t&&t.closest('.page'); if(!pg) return; pg.insertBefore(t,pg.firstElementChild); t.classList.add('tix-top'); setTimeout(()=>window.scrollTo(0,0),350);});
     // Donor baskets (added by the committee in the Auction Admin)

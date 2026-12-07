@@ -72,7 +72,7 @@ async function price(b) {
     const qty = b.kind === 'table' ? TABLE_SEATS : Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
     if (early && qty > EARLY_MAX_SEATS) throw new Error(`Early access is for up to ${EARLY_MAX_SEATS} seats, which is one table. Please choose ${EARLY_MAX_SEATS} or fewer.`);
     const { left } = await seatCount(DY);
-    if (left < qty) throw new Error(left <= 0 ? 'The dinner is sold out. Email donations@wearecalledtocare.com and we will add you to the waiting list.'
+    if (left < qty) throw new Error(left <= 0 ? 'The dinner is sold out. Close this panel and choose Join the Waiting List, and we will contact you if seats open up.'
       : b.kind === 'table' ? `There are not enough seats left for a full table. ${left} ${left === 1 ? 'seat is' : 'seats are'} left; you can buy ${left === 1 ? 'it' : 'them'} as single tickets.`
       : `Only ${left} ${left === 1 ? 'seat is' : 'seats are'} left. Please choose ${left} or fewer.`);
     if (b.kind === 'table') return { purpose: 'table', amount: TABLE_PRICE, description: `${DY} Charity Dinner: Table of 10`, qty, early, year: DY, tags: [`Dinner Guest ${DY}`] };

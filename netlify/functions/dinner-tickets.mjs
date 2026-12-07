@@ -6,6 +6,7 @@
 //   POST { action: 'save-names', payment_id, names }               -> staff type in guest names for a buyer
 //   POST { action: 'check-received', payment_id }                  -> a mailed check arrived: mark the reservation paid and email the receipt
 //   POST { action: 'check-cancel', payment_id }                    -> cancel a check reservation; its seats go back on sale
+//   POST { action: 'wait-status', id, status }                    -> waiting list: Waiting, Offered, Got Seats or Removed (the list itself comes with the summary)
 //   POST { action: 'seating' }                                     -> the seating chart: tables, who sits where, people added by hand
 //   POST { action: 'seating-ops', ops: [...] }                     -> small changes to the chart, applied to the latest saved copy so two people can work at once:
 //        ['seat', personKey, table|null]  ['table', n, {label, cap}]  ['count', n]  ['manual', {id, name, seats, names}]  ['unmanual', id]
@@ -16,7 +17,9 @@ import { askTicketGuests, nameList } from './_sponsor.mjs';
 const put = (key, value) => db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key, value } });
 async function summary(lv) { const open = await ticketsOpen();
   const seats = await seatCount();   // manual: the groups added by hand (kept with the seating chart), so the list of who has seats is complete
-  return { ok: true, seats, manual: cleanSeating(await setting(seatingKey(seats.year), null)).manual, open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), earlyClosesAt: new Date(EARLY_CLOSE_AT).toISOString(), earlyMax: EARLY_MAX_SEATS, ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
+  // The waiting list (null until dinner-waitlist.sql has been run). Everyone on it, newest status first come first.
+  let waitlist = null; try { waitlist = await db(`dinner_waitlist?year=eq.${seats.year}&status=neq.Removed&order=created_at.asc&select=id,created_at,first_name,last_name,email,phone,want,qty,note,status`); } catch (e) { if (!/dinner_waitlist/.test(e.message)) throw e; }
+  return { ok: true, seats, waitlist, manual: cleanSeating(await setting(seatingKey(seats.year), null)).manual, open, opensAt: new Date(TICKETS_OPEN_AT).toISOString(), earlyClosesAt: new Date(EARLY_CLOSE_AT).toISOString(), earlyMax: EARLY_MAX_SEATS, ...(lv >= 3 ? { earlyUrl: await earlyUrl() } : {}) }; }
 
 // ---------- seating chart ----------
 // Kept as one small record per dinner in settings. A person's key is <party>:<seat number>: sp:<sponsorship id>:0, tk:<payment id>:3, mn:<hand-added id>:1.
@@ -61,6 +64,10 @@ export default async (req) => {
       const n = (v) => Number(v); if (![b.total, b.held_seats, b.held_tables].every((v) => Number.isInteger(n(v)) && n(v) >= 0 && n(v) <= 5000)) return fail('Please enter whole numbers.');
       if (n(b.total) < 1) return fail('The room needs at least one seat.');
       await put(SEATS_KEY, cleanSeats(b)); return json(await summary(lv));
+    }
+    if (b.action === 'wait-status') {
+      if (!/^[0-9a-f-]{36}$/i.test(b.id || '') || !['Waiting', 'Offered', 'Got Seats', 'Removed'].includes(b.status)) return fail('Unknown request');
+      await db(`dinner_waitlist?id=eq.${b.id}`, { method: 'PATCH', body: { status: b.status, updated_at: new Date().toISOString() } }); return json(await summary(lv));
     }
     if (b.action === 'new-link') { await put(EARLY_REV, (Number(await setting(EARLY_REV, 0)) || 0) + 1); return json(await summary(lv)); }
     if (b.action === 'check-received' || b.action === 'check-cancel') {

@@ -120,10 +120,11 @@ ${rows}
   const monthName = (d) => d.toLocaleDateString('en-US', { month: 'long' });
   const upcoming = () => ((X && X.EVENTS) || []).filter((x) => D(x.starts_at) > new Date()).sort((a, b) => D(a.starts_at) - D(b.starts_at));
   const TEMPLATES = [
-    { key: 'charity-dinner', name: 'Charity Dinner Invitation', cat: 'Events', subject: "You're invited: Charity Dinner & Auction", preheader: 'Join us March 13, 2027 at Whitetail Ridge Golf Club.', make: () => [
+    { key: 'charity-dinner', name: 'Charity Dinner Invitation', cat: 'Events', subject: "You're invited: Charity Dinner & Auction", preheader: 'Tickets go on sale December 15, 2026 at noon. Join us March 13, 2027.', make: () => [
       B('header'), B('photo', { src: 'charity-dinner.jpg', alt: 'Guests at the Charity Dinner & Auction' }), B('eyebrow', { text: 'Charity Dinner & Auction · 6th Year' }), B('h1', { text: 'An Evening of\n*Hope & Healing*' }),
-      B('text', { text: `${hi}\n\nYou're invited to our biggest night of the year. Dinner, a live and silent auction, and stories of the families you help us walk alongside, all to support foster and adoptive families across seven counties.` }),
-      B('details', { items: [['When', 'Saturday\nMarch 13, 2027'], ['Where', 'Whitetail Ridge\nGolf Club, Yorkville'], ['Tickets', '$100 each\n$1,000 table of 10']] }), B('button', { label: 'Reserve Your Seat', url: '/#charity-dinner' }),
+      B('text', { text: `${hi}\n\nYou're invited to our biggest night of the year. Dinner, a live and silent auction, and stories of the families you help us walk alongside, all to support foster and adoptive families across seven counties.\n\n**Tickets go on sale December 15, 2026 at noon.** Seats are limited and this night sells out, so mark your calendar.` }),
+      B('details', { items: [['When', 'Saturday\nMarch 13, 2027'], ['Where', 'Whitetail Ridge\nGolf Club, Yorkville'], ['Tickets', 'On sale Dec 15\nat noon']] }),
+      B('text', { text: 'Seats are $100 each, or $1,000 for a table of 10.', align: 'center' }), B('button', { label: 'See the Details', url: '/#charity-dinner' }),
       B('callout', { title: 'Become a Sponsor', text: 'Sponsorships from $250 to $15,000 include program recognition, signage and seating.', label: 'See sponsorship levels', url: '/#charity-dinner' }), B('footer')] },
     // Early access to Charity Dinner tickets. The button carries the private early-access link from Tickets & Tables.
     ...[['board', 'Board Members', 'Thank you for serving, and first choice of seats for March 13', 'To Our Board of Directors', 'Thank you for\n*leading well.*',
@@ -344,7 +345,9 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     try { const r = await fetch('/.netlify/functions/email-send', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + (session && session.access_token) }, body: JSON.stringify(body) }); return await r.json(); }
     catch (x) { return { ok: false, error: 'Could not reach the website. Check your connection and try again.' }; } }
   async function load() { const r = await X.SB.from('email_campaigns').select('id,name,template,subject,audience,status,total,sent,failed,created_by,updated_at,started_at,finished_at').order('updated_at', { ascending: false }).limit(200);
-    if (r.error) { LIST = []; LISTERR = /does not exist|schema cache|relation/i.test(r.error.message) ? 'setup' : r.error.message; } else { LIST = r.data; LISTERR = ''; }
+    if (r.error) { LIST = []; LISTERR = /does not exist|schema cache|relation/i.test(r.error.message) ? 'setup' : r.error.message; } else { LIST = r.data; LISTERR = '';
+      // Scheduled drafts (the column comes from email-schedule.sql; before that is run this quietly finds nothing).
+      const s = await X.SB.from('email_campaigns').select('id,scheduled_at').eq('status', 'draft'); if (!s.error) { const at = new Map(s.data.filter((x) => x.scheduled_at).map((x) => [x.id, x.scheduled_at])); LIST.forEach((c) => { c.scheduled_at = at.get(c.id) || null; }); } }
     if (['email', 'newsletter'].includes(X.VIEW) && !ED) render(); }
 
   /* ---------- people in an audience, and segments ---------- */
@@ -491,7 +494,10 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
 .em-prog{height:14px;border-radius:999px;background:var(--sky-pale);overflow:hidden}.em-prog i{display:block;height:100%;background:var(--teal);border-radius:999px;transition:width .4s}
 .em-pad{padding:18px;display:grid;gap:16px}
 </style>`;
-  const pillFor = (c) => c.status === 'sent' ? `<span class="pill" style="background:var(--sky-pale);color:var(--teal)">Sent</span>` : c.status === 'sending' ? `<span class="pill" style="background:var(--pink-pale);color:var(--pink)">Not finished</span>` : c.status === 'canceled' ? `<span class="pill" style="background:var(--line);color:var(--muted)">Stopped</span>` : `<span class="pill" style="background:var(--line);color:var(--muted)">Draft</span>`;
+  const isSched = (c) => c.status === 'draft' && !!c.scheduled_at;
+  const whenText = (v) => { const d = new Date(v); return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }); };
+  const localInput = (d) => { const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+  const pillFor = (c) => isSched(c) ? `<span class="pill" style="background:var(--sky-pale);color:var(--teal)">Scheduled</span>` : c.status === 'sent' ? `<span class="pill" style="background:var(--sky-pale);color:var(--teal)">Sent</span>` : c.status === 'sending' ? `<span class="pill" style="background:var(--pink-pale);color:var(--pink)">Not finished</span>` : c.status === 'canceled' ? `<span class="pill" style="background:var(--line);color:var(--muted)">Stopped</span>` : `<span class="pill" style="background:var(--line);color:var(--muted)">Draft</span>`;
 
   function page(mode) { if (mode === 'seg') return segPage(); const nl = mode === 'nl';
     if (ED && isNL(ED) !== nl) { if (DIRTY) save(); ED = null; SENDING = null; }
@@ -500,7 +506,7 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     if (LISTERR === 'setup') return `<div class="panel"><div class="em-pad"><h2 style="font-family:var(--serif);font-weight:400;font-size:1.8rem;margin:0">One step before you can send email</h2><p style="margin:0">Run <b>email-system.sql</b> in Supabase (SQL Editor → New query → paste → Run), then reload this page.</p></div></div>`;
     const mine = LIST.filter((c) => (c.template === SHADE) === nl); const n = nl ? reach({ mode: 'tags', tags: ['Monthly Partner'] }).length : people().length; const drafts = mine.filter((c) => c.status === 'draft' || c.status === 'sending'), done = mine.filter((c) => c.status === 'sent' || c.status === 'canceled');
     const row = (c) => `<button class="em-row" data-em-open="${c.id}"><span><b>${esc(c.name || c.subject || 'Untitled email')}</b><span class="sub">${esc(c.subject || 'No subject yet')} · ${esc(audText(c.audience || {}))}</span></span>
-      <span class="sub">${c.status === 'draft' ? 'Edited ' + fmtD(D(c.updated_at)) : c.status === 'sending' ? `${c.sent} of ${c.total} sent` : `${c.sent.toLocaleString()} sent${c.failed ? ` · ${c.failed} failed` : ''} · ${fmtD(D(c.finished_at || c.updated_at))}`}</span>${pillFor(c)}</button>`;
+      <span class="sub">${isSched(c) ? 'Sends ' + fmtDT(new Date(c.scheduled_at)) : c.status === 'draft' ? 'Edited ' + fmtD(D(c.updated_at)) : c.status === 'sending' ? `${c.sent} of ${c.total} sent` : `${c.sent.toLocaleString()} sent${c.failed ? ` · ${c.failed} failed` : ''} · ${fmtD(D(c.finished_at || c.updated_at))}`}</span>${pillFor(c)}</button>`;
     if (nl) return CSS + `<div class="summary"><div><b>${n.toLocaleString()}</b><span>Monthly partners you can email</span></div><div><b>${done.filter((c) => c.status === 'sent').length}</b><span>Issues sent</span></div></div>
     ${canEdit() ? `<div class="panel"><div class="em-pad"><div><h2 style="font-family:var(--serif);font-weight:400;font-size:2rem;margin:0 0 6px">Caring <i style="color:var(--pink)">in Action</i></h2><p class="note" style="margin:0">The Shade Project newsletter for monthly partners. Switch sections on or off, type your words, add photos, and send. The one-page PDF is made for you.</p></div>
       <div class="toolbar"><button class="btn pink" style="padding:12px 22px" data-em-nl="new">Start This Month's Newsletter</button>${mine.length ? `<button class="btn" data-em-nl="copy">Start From Last Month's</button>` : ''}</div></div></div>` : ''}
@@ -532,7 +538,7 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     const d = ED; const locked = d.status !== 'draft'; const a = d.audience; const n = reach(a).length;
     const steps = [['write', '1. Write'], ['who', '2. Who gets it'], ['send', locked ? '3. Results' : '3. Check & send']];
     const top = `<div class="em-top"><div class="em-steps" role="tablist">${steps.map(([k, l]) => `<button data-em-step="${k}" aria-current="${STEP === k}">${l}</button>`).join('')}</div>
-      <div class="toolbar"><span class="note" id="em-saved">${locked ? '' : DIRTY ? 'Not saved yet' : d.id ? 'Saved' : ''}</span><button class="btn" data-em-close>Back to all emails</button></div></div>`;
+      <div class="toolbar"><span class="note" id="em-saved">${locked ? '' : DIRTY ? 'Not saved yet' : d.id ? 'Saved' : ''}</span>${!locked && canEdit() ? '<button class="btn" data-em-trash>Delete This Draft</button>' : ''}<button class="btn" data-em-close>Back to all emails</button></div></div>`;
     const pv = `<div class="em-pv ${WIDE ? '' : 'phone'}"><header><span>Preview${locked ? '' : ' · updates as you type'}</span><span><button class="btn ghost" data-em-wide="1" ${WIDE ? 'disabled' : ''}>Computer</button> <button class="btn ghost" data-em-wide="0" ${WIDE ? '' : 'disabled'}>Phone</button></span></header><iframe id="em-frame" title="Email preview"></iframe></div>`;
     let left = '';
     if (STEP === 'write' && isNL(d) && !locked) { const h = d.blocks[0]; const last = d.blocks.length - 2;
@@ -584,7 +590,14 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
       ${miss.length ? `<div class="em-warn"><b>Still to fill in:</b> ${miss.map(esc).join(', ')}. These are placeholder words from the template.</div>` : ''}
       ${problems.map((p) => `<div class="em-warn">${p}</div>`).join('')}
       <div class="em-blk"><header><b>Send yourself a test first</b></header><form id="em-test" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="field" for="em-testto" style="flex:1;min-width:220px">Send the test to<input id="em-testto" type="email" required value="${esc(X.ME.email || '')}"></label><button class="btn" type="submit">Send Test</button></form><p class="note" style="margin:0" id="em-testmsg">The test shows your first name where {{first_name}} is. Look at it on your phone too.</p></div>
-      <div class="em-blk"><button class="btn pink" style="justify-self:start;padding:13px 26px;font-size:1rem" data-em-send ${problems.length ? 'disabled' : ''}>Send to ${n.toLocaleString()} ${n === 1 ? 'Person' : 'People'}…</button><p class="note" style="margin:0">You'll be asked to confirm. Once it starts, it can't be unsent.</p></div></div>`; }
+      ${d.scheduled_at ? `<div class="em-blk"><div class="em-ok"><b>Scheduled.</b> This email sends by itself on <b>${esc(whenText(d.scheduled_at))}</b> to ${n.toLocaleString()} ${n === 1 ? 'person' : 'people'}.</div>
+        <p class="note" style="margin:0">You don't need to be signed in. You can keep editing until then: whatever is saved at that time is what goes out, to whoever is in the audience at that time.</p>
+        ${schedForm(d, 'Change the Time')}<button class="btn" style="justify-self:start" data-em-unsched>Cancel the Schedule</button></div>`
+      : `<div class="em-blk"><button class="btn pink" style="justify-self:start;padding:13px 26px;font-size:1rem" data-em-send ${problems.length ? 'disabled' : ''}>Send to ${n.toLocaleString()} ${n === 1 ? 'Person' : 'People'} Now…</button><p class="note" style="margin:0">You'll be asked to confirm. Once it starts, it can't be unsent.</p></div>
+      <div class="em-blk"><header><b>Or send it later</b></header>${schedForm(d, 'Schedule It', problems.length)}<p class="note" style="margin:0">It sends by itself within a few minutes of the time you pick, even if your computer is off. You can change or cancel it any time before then.</p></div>`}</div>`; }
+  function schedForm(d, label, off) { const now = new Date(); const start = d.scheduled_at ? new Date(d.scheduled_at) : (() => { const t = new Date(now.getTime() + 864e5); t.setHours(9, 0, 0, 0); return t; })();
+    const zone = (new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(now).find((x) => x.type === 'timeZoneName') || {}).value || 'your local time';
+    return `<form id="em-sched" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="field" for="em-when" style="flex:1;min-width:220px">Date and time (${esc(zone)})<input id="em-when" type="datetime-local" required min="${localInput(now)}" value="${localInput(start)}"></label><button class="btn" type="submit" ${off ? 'disabled' : ''}>${label}</button></form>`; }
   function results() { const d = ED; const s = SENDING; const left = Math.max(0, d.total - d.sent - d.failed); const pct = d.total ? Math.round((d.sent + d.failed) / d.total * 100) : 0;
     const head = d.status === 'sending' ? (s && s.running ? 'Sending…' : 'Sending stopped before it finished') : d.status === 'canceled' ? 'Stopped' : 'Sent';
     return `<div class="em-form"><div class="em-blk"><h2 style="font-family:var(--serif);font-weight:400;font-size:2rem;margin:0">${head}</h2>
@@ -658,12 +671,16 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
     if (ds.emOpen) return open(ds.emOpen);
     if (!ED) return;
     if ('emClose' in ds) return close();
+    if ('emTrash' in ds) { if (ED.status !== 'draft') return; if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = ED.scheduled_at ? 'Sure? It will not be sent' : 'Sure? This cannot be undone'; return; }
+      clearTimeout(SAVING); const d = ED; if (d.id) { t.disabled = true; const r = await X.SB.from('email_campaigns').delete().eq('id', d.id).eq('status', 'draft'); if (r.error) { t.disabled = false; return toast('This draft could not be deleted.', true); } }
+      ED = null; DIRTY = false; SENDING = null; LIST = null; toast('Draft deleted'); return render(); }
     if (ds.emStep) { if (DIRTY) save(); STEP = ds.emStep; TAGQ = ''; return show(); }
     if (ds.emWide) { WIDE = ds.emWide === '1'; return show(); }
     if ('emAllin' in ds) { if (ED.status !== 'draft') return; ED.audience.skip_ids = []; touch(); return show(); }
     if ('emPdf' in ds) return previewPdf(t);
     if ('emSend' in ds) return confirmSend();
     if ('emResume' in ds) return loop();
+    if ('emUnsched' in ds) { t.disabled = true; const r = await fn({ action: 'unschedule', id: ED.id }); if (!r.ok) { t.disabled = false; return toast(r.error || 'The schedule could not be canceled.', true); } ED.scheduled_at = null; LIST = null; toast('Schedule canceled. This is an ordinary draft again.'); return show(); }
     if ('emCancel' in ds) { if (!confirm('Stop this email here? People who already got it keep it; nobody else will.')) return; const r = await fn({ action: 'cancel', id: ED.id }); if (r.ok) { ED.status = 'canceled'; ED.total = ED.sent + ED.failed; LIST = null; show(); } else toast(r.error || 'Could not stop it.', true); return; }
     if ('emCopy' in ds) { const src = ED; ED = { id: null, status: 'draft', template: src.template, name: (src.name || '') + ' (copy)', subject: src.subject, preheader: src.preheader, reply_to: src.reply_to || '', blocks: JSON.parse(JSON.stringify(src.blocks)), audience: JSON.parse(JSON.stringify(src.audience)), total: 0, sent: 0, failed: 0 }; STEP = 'write'; DIRTY = true; SENDING = null; show(); return save(); }
     if (ED.status !== 'draft') return;
@@ -706,6 +723,14 @@ ${secs.map((b) => `<div class="sec ${b.style === 'sky' ? 'sky' : b.style === 'na
       const n = reach(ED.audience).length; const el = $('#em-reach'); if (el) el.textContent = `${n.toLocaleString()} ${n === 1 ? 'person' : 'people'}`; const box = $('#em-plist'); if (box) box.innerHTML = peopleRows(ED.audience, false); }
   });
   document.addEventListener('submit', async (ev) => {
+    if (ev.target.id === 'em-sched' && ED && ED.status === 'draft') { ev.preventDefault(); const d = ED; const b = ev.target.querySelector('button'); const at = new Date($('#em-when').value);
+      if (isNaN(at)) return toast('Choose a date and time.', true);
+      if (!ED.scheduled_at && blanks(d).length && !confirm('This email still has placeholder words from the template: ' + blanks(d).join(', ') + '. Schedule it anyway?')) return;
+      b.disabled = true; b.textContent = 'Saving…';
+      if (!(await save()) || (isNL(d) && !(await ensurePdf()))) { b.disabled = false; return show(); }
+      const r = await fn({ action: 'schedule', id: d.id, at: at.toISOString() });
+      if (!r.ok) { toast(r.error || 'This email could not be scheduled.', true); return show(); }
+      d.scheduled_at = r.scheduled_at; LIST = null; toast('Scheduled for ' + whenText(r.scheduled_at) + '.'); return show(); }
     if (ev.target.id !== 'em-test' || !ED) return; ev.preventDefault(); const b = ev.target.querySelector('button'); const msg = $('#em-testmsg'); b.disabled = true; b.textContent = 'Sending…';
     if (isNL(ED) && !(await ensurePdf())) { b.disabled = false; b.textContent = 'Send Test'; return; }
     const r = await fn({ action: 'test', subject: ED.subject, html: build(ED), reply_to: ED.reply_to, to: [$('#em-testto').value], first_name: (X.ME.name || '').split(' ')[0] });

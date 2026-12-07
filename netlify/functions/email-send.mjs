@@ -3,6 +3,8 @@
 //   POST { action: 'start', id }   -> lines up everyone in the draft's audience and marks it as sending
 //   POST { action: 'batch', id }   -> sends to the next group; the admin calls this until nobody is left
 //   POST { action: 'cancel', id }  -> stops a send that is under way (people already sent to stay sent)
+//   POST { action: 'schedule', id, at }  -> send this draft by itself at that time (email-scheduled.mjs does the sending; needs email-schedule.sql)
+//   POST { action: 'unschedule', id }    -> take the time off; it goes back to being an ordinary draft
 import { db, rpc, json, fail, staffLevel, env, esc, clean, isEmail, SITE_URL } from './_lib.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,6 +64,18 @@ async function sendGroup(c, people, deadline, state) {
   await sleep(550); await sendGroup(c, people.slice(mid), deadline, state);
 }
 
+// Send the next group of one email that is under way. Used by the admin (one group per call) and by the scheduled sender.
+export async function runBatch(c, ms = 7000) {
+  const people = await rpc('email_claim', { p_campaign: c.id, p_n: 100 });
+  const state = { sent: 0, failed: 0, stop: '' };
+  const bad = people.filter((p) => !isEmail(p.email)), good = people.filter((p) => isEmail(p.email));
+  if (bad.length) { await mark(c.id, bad, { status: 'failed', error: 'Not a valid email address' }); state.failed += bad.length; }
+  await sendGroup(c, good, Date.now() + ms, state);
+  const t = await rpc('email_tally', { p_campaign: c.id });
+  return { done: t.left === 0, ...t, ...(state.stop ? { stop: state.stop } : {}) };
+}
+const NOT_SET_UP = 'Scheduling needs one setup step first: run email-schedule.sql in Supabase, then try again.';
+
 export default async (req) => {
   if (req.method !== 'POST') return fail('Use POST', 405);
   let b; try { b = await req.json(); } catch { return fail('Invalid request'); }
@@ -89,6 +103,8 @@ export default async (req) => {
       if (!c.html.includes('{{unsubscribe_url}}')) return fail('This email is missing its unsubscribe link. Open it, save it again, and try once more.');
       const total = await rpc('email_start', { p_campaign: c.id });
       if (!total) return fail('Nobody matches this audience, so there is no one to send to.');
+      // Sent by hand before its scheduled time: take the time off so the scheduled sender leaves it alone.
+      if (c.scheduled_at) await db(`email_campaigns?id=eq.${c.id}`, { method: 'PATCH', body: { scheduled_at: null } }).catch(() => {});
       return json({ ok: true, total, status: 'sending' });
     }
     if (b.action === 'cancel') {
@@ -100,13 +116,21 @@ export default async (req) => {
     }
     if (b.action === 'batch') {
       if (c.status !== 'sending') return json({ ok: true, done: true, status: c.status, sent: c.sent, failed: c.failed, left: 0 });
-      const people = await rpc('email_claim', { p_campaign: c.id, p_n: 100 });
-      const state = { sent: 0, failed: 0, stop: '' };
-      const bad = people.filter((p) => !isEmail(p.email)), good = people.filter((p) => isEmail(p.email));
-      if (bad.length) { await mark(c.id, bad, { status: 'failed', error: 'Not a valid email address' }); state.failed += bad.length; }
-      await sendGroup(c, good, Date.now() + 7000, state);
-      const t = await rpc('email_tally', { p_campaign: c.id });
-      return json({ ok: true, done: t.left === 0, ...t, ...(state.stop ? { stop: state.stop } : {}) });
+      return json({ ok: true, ...(await runBatch(c)) });
+    }
+    if (b.action === 'schedule' || b.action === 'unschedule') {
+      if (c.status !== 'draft') return fail('Only a draft can be scheduled. This email has already been sent or is sending.');
+      let at = null;
+      if (b.action === 'schedule') {
+        at = new Date(b.at); if (isNaN(at)) return fail('Choose a date and time.');
+        if (at.getTime() < Date.now() + 60e3) return fail('Choose a time at least a few minutes from now.');
+        if (at.getTime() > Date.now() + 366 * 864e5) return fail('Choose a time within the next year.');
+        if (!clean(c.subject, 200)) return fail('Add a subject line first.');
+        if (!c.html.includes('{{unsubscribe_url}}')) return fail('This email is missing its unsubscribe link. Open it, save it again, and try once more.');
+      }
+      try { await db(`email_campaigns?id=eq.${c.id}&status=eq.draft`, { method: 'PATCH', body: { scheduled_at: at ? at.toISOString() : null, updated_at: new Date().toISOString() } }); }
+      catch (e) { if (/scheduled_at/.test(e.message)) return fail(NOT_SET_UP); throw e; }
+      return json({ ok: true, scheduled_at: at ? at.toISOString() : null });
     }
     return fail('Unknown action');
   } catch (e) {

@@ -9,7 +9,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { vote_admins: [{ email: 'phil@wearecalledtocare.com' }], vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { vote_admins: [{ email: 'phil@wearecalledtocare.com' }], vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], dinner_waitlist: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -23,6 +23,7 @@ function match(row, params) {
     if (k === 'or') { if (!v.replace(/^\(|\)$/g, '').split(',').some((c) => { const [ck, ...cr] = c.split('.'); return match(row, [[ck, cr.join('.')]]); })) return false; continue; }
     if (op === 'is' && !(val === 'null' ? cell == null : String(cell) === val)) return false;
     if (op === 'lt' && !(cell != null && String(cell) < val)) return false;
+    if (op === 'lte' && !(cell != null && String(cell) <= val)) return false;
     if (op === 'in' && !val.replace(/^\(|\)$/g, '').split(',').includes(String(cell))) return false;
   }
   return true;
@@ -288,6 +289,28 @@ console.log('dinner tickets: seats, early access, guest names');
   const old = key; v = await st({ action: 'new-link' }); o = await buy('Eve', 'tickets', 1, old); ok(o.status === 400 && new URL(v.earlyUrl).searchParams.get('early') !== old, 'making a new link switches the old one off');
   v = await st({ action: 'summary' }); await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 });
   o = await buy('Eve', 'tickets', 1, new URL(v.earlyUrl).searchParams.get('early')); ok(o.status === 400 && /sold out/.test(o.error), 'when every seat is spoken for, the dinner is sold out');
+  { // the waiting list opens by itself when the room is full
+    const wl = (await import('../functions/dinner-waitlist.mjs')).default; const ek = new URL(v.earlyUrl).searchParams.get('early');
+    const join = async (b) => { const x = await post(wl, { early: ek, t: -5000, ...b }); return { status: x.status, ...(await x.json()) }; };
+    const n0 = sent.length;
+    o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'Wanda@Wait.com', phone: '6305550100', want: 'tables', qty: 1, note: 'Would take 6 seats' });
+    const row = T.dinner_waitlist[0]; const mail = sent.slice(n0);
+    ok(o.ok && o.place === 1 && row.email === 'wanda@wait.com' && row.want === 'tables' && row.qty === 1 && row.status === 'Waiting' && mail.some((m) => [].concat(m.to)[0] === 'wanda@wait.com' && /waiting list/i.test(m.subject) && /1 table of 10/.test(m.html)) && mail.some((m) => /\[Website\] Charity Dinner waiting list: Wanda Waits/.test(m.subject)), 'when the dinner is sold out, someone can join the waiting list; they get a confirmation and staff are told');
+    o = await join({ first_name: 'Walt', last_name: 'Second', email: 'walt@wait.com', want: 'seats', qty: 4 }); ok(o.ok && o.place === 2, 'the waiting list keeps people in the order they joined');
+    o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'wanda@wait.com', want: 'seats', qty: 6 }); ok(o.ok && o.place === 1 && o.updated && T.dinner_waitlist.length === 2 && row.qty === 6 && row.want === 'seats', 'joining again changes the request and keeps the place in line');
+    o = await join({ first_name: 'Bot', last_name: 'Bot', email: 'bot@wait.com', want: 'seats', qty: 2, website: 'spam' }); ok(o.ok && T.dinner_waitlist.length === 2, 'a bot filling in the hidden field is not added');
+    o = await join({ first_name: 'No', last_name: 'Email', email: 'nope', want: 'seats', qty: 2 }); const o2 = await join({ first_name: 'Too', last_name: 'Many', email: 'many@wait.com', want: 'tables', qty: 40 });
+    ok(o.status === 400 && o2.status === 400 && T.dinner_waitlist.length === 2, 'a waiting list request needs a real email and a sensible number');
+    o = await join({ first_name: 'Eve', last_name: 'Out', email: 'eve@wait.com', want: 'seats', qty: 2, early: 'wrong' }); ok(o.status === 400 && /December 15/.test(o.error), 'the waiting list is not open before tickets are');
+    let sm = await st({ action: 'summary' }); ok(sm.waitlist.length === 2 && sm.waitlist[0].first_name === 'Wanda' && (await st({ action: 'summary' }, 'Bearer nobody')).status === 403, 'staff see the waiting list on Tickets & Tables; nobody else can');
+    o = await st({ action: 'wait-status', id: row.id, status: 'Offered' }, 'Bearer viewer-jwt'); sm = await st({ action: 'wait-status', id: row.id, status: 'Offered' });
+    ok(o.status === 403 && sm.waitlist[0].status === 'Offered', 'staff with edit access can mark someone as offered seats');
+    sm = await st({ action: 'wait-status', id: T.dinner_waitlist[1].id, status: 'Removed' }); ok(sm.waitlist.length === 1, 'someone taken off the waiting list no longer shows');
+    await st({ action: 'save-seats', total: 320, held_tables: 0, held_seats: 0 });
+    o = await join({ first_name: 'Sam', last_name: 'Seats', email: 'sam@wait.com', want: 'seats', qty: 2 }); ok(o.status === 400 && /open right now/.test(o.error) && T.dinner_waitlist.length === 2, 'while seats are still for sale, the waiting list sends people to buy instead');
+    v = await st({ action: 'summary' }); await st({ action: 'save-seats', total: v.seats.total - v.seats.left + 4, held_tables: 0, held_seats: 0 });
+    o = await join({ first_name: 'Tia', last_name: 'Table', email: 'tia@wait.com', want: 'tables', qty: 1 }); ok(o.ok, 'with a few seats left but no full table, someone can wait for a table');
+    await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 }); T.dinner_waitlist.length = 0; }
   await st({ action: 'save-seats', total: 320, held_tables: 0, held_seats: 0 }); T.settings.find((x) => x.key === 'tickets_on').value = true;
   cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); o = await buy('Eve', 'tickets', 12);
   ok(cfg.ticketsOn && cfg.early === false && typeof cfg.seatsLeft === 'number' && o.ok, 'once tickets open to everyone, no link is needed and the early limit is gone');
@@ -658,6 +681,27 @@ console.log('email list');
   ok(camp2.status === 'canceled' && !T.email_sends.some((x) => x.campaign_id === camp2.id), 'a send under way can be stopped');
   const camp3 = { ...camp, id: uid(), html: '<p>No link</p>', status: 'draft' }; T.email_campaigns.push(camp3);
   r = await epost({ action: 'start', id: camp3.id }); ok(r.status === 400 && camp3.status === 'draft', 'an email without an unsubscribe link is refused');
+
+  // Scheduled sending
+  const sched = await import('../functions/email-scheduled.mjs');
+  const camp4 = { ...camp, id: uid(), name: 'Later', audience: { mode: 'tags', tags: ['Volunteer'], skip: [] }, status: 'draft', total: 0, sent: 0, failed: 0, scheduled_at: null }; T.email_campaigns.push(camp4);
+  const soon = new Date(Date.now() + 3600e3).toISOString();
+  r = await epost({ action: 'schedule', id: camp4.id, at: soon }, false); ok(r.status === 403 && !camp4.scheduled_at, 'only staff with edit access can schedule an email');
+  r = await epost({ action: 'schedule', id: camp4.id, at: new Date(Date.now() - 60e3).toISOString() }); ok(r.status === 400 && !camp4.scheduled_at, 'an email cannot be scheduled for a time that has passed');
+  r = await epost({ action: 'schedule', id: camp3.id, at: soon }); ok(r.status === 400, 'an email without an unsubscribe link cannot be scheduled');
+  r = await epost({ action: 'schedule', id: camp.id, at: soon }); ok(r.status === 400, 'an email that already went out cannot be scheduled');
+  r = await (await epost({ action: 'schedule', id: camp4.id, at: soon })).json(); ok(r.ok && camp4.scheduled_at === soon && camp4.status === 'draft', 'a draft can be scheduled for later');
+  let n0 = sent.length; let out = await sched.run(new Date()); ok(!out.length && sent.length === n0 && camp4.status === 'draft', 'nothing is sent before the scheduled time');
+  r = await (await epost({ action: 'unschedule', id: camp4.id })).json(); out = await sched.run(new Date(Date.now() + 2 * 3600e3));
+  ok(r.ok && camp4.scheduled_at === null && !out.length && sent.length === n0, 'a canceled schedule sends nothing');
+  await epost({ action: 'schedule', id: camp4.id, at: soon }); const late = mk('late@x.com', 'Late', ['Volunteer']);
+  out = await sched.run(new Date(Date.now() + 2 * 3600e3)); const got = sent.slice(n0).map((e) => [].concat(e.to)[0]);
+  ok(camp4.status === 'sent' && out[0].sent === got.length && got.includes('cat@x.com') && got.includes('late@x.com') && !got.includes('gone@x.com'), 'at the scheduled time the email sends by itself, including people added to the segment since');
+  n0 = sent.length; out = await sched.run(new Date(Date.now() + 3 * 3600e3)); ok(!out.length && sent.length === n0, 'a scheduled email is only ever sent once');
+  const camp5 = { ...camp4, id: uid(), status: 'draft', total: 0, sent: 0, failed: 0, scheduled_at: null }; T.email_campaigns.push(camp5); await epost({ action: 'schedule', id: camp5.id, at: soon });
+  resendMode = 'quota'; out = await sched.run(new Date(Date.now() + 2 * 3600e3)); resendMode = '';
+  ok(out[0].stopped && camp5.scheduled_at === null && camp5.status === 'sending' && T.email_sends.filter((x) => x.campaign_id === camp5.id).every((x) => x.status === 'queued'), 'if the mail service stops a scheduled send, it waits for staff instead of retrying forever');
+  await epost({ action: 'cancel', id: camp5.id }); T.contacts.splice(T.contacts.indexOf(late), 1);
 
   const page = (method, t, body) => unsub(new Request(`https://example.org/unsubscribe?t=${t}`, { method, body, headers: body ? { 'content-type': 'application/x-www-form-urlencoded' } : {} }));
   r = await page('GET', amy.unsub_token); let txt = await r.text();
