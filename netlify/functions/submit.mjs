@@ -8,6 +8,22 @@ import { setting, db, upsertContact, sendEmail, alertStaff, emailShell, p, btn, 
 // Extra people who get the staff alert for one kind of form (on top of the main staff alert list). Editable in admin Settings.
 const EXTRA_ALERTS = { camp: ['camp_alert_email', ['wendy@wearecalledtocare.com']], placements: ['placement_alert_email', ['jen@wearecalledtocare.com']] };
 const LIST_SEGMENTS = ['Foster Parents'];
+// Everything from the new placement form, so staff can start packing without opening the admin.
+const longDay = (v) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(v || '')); return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) : String(v || ''); };
+function placementAlert(d) {
+  const t = (v) => String(v == null ? '' : v).trim(); const kids = Array.isArray(d.children) ? d.children : [];
+  const lines = [`${t(d.first_name)} ${t(d.last_name)}: ${kids.length || 1} ${kids.length > 1 ? 'children' : 'child'}, placed ${longDay(d.placement_date)}${t(d.placement_type) ? ' (' + t(d.placement_type) + ')' : ''}.`,
+    `Phone: ${t(d.phone)} · Email: ${t(d.email)}`];
+  const addr = [t(d.street), [t(d.city), t(d.zip)].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  if (addr || t(d.county)) lines.push(`Address: ${addr}${t(d.county) ? `${addr ? ' ' : ''}(${t(d.county)} County)` : ''}`);
+  if (t(d.handoff)) lines.push(`Care package: ${t(d.handoff)}`);
+  kids.forEach((k, i) => { k = k || {}; const bits = [[t(k.age) && `age ${t(k.age)}`, t(k.gender), t(k.race)].filter(Boolean).join(', '), t(k.clothes) && `Clothing ${t(k.clothes)}`, t(k.shoes) && `Shoes ${t(k.shoes)}`, t(k.diaper) && `Diapers ${t(k.diaper)}`].filter(Boolean);
+    lines.push(`Child ${i + 1}: ${t(k.first) || '(no name given)'}${bits.length ? ' · ' + bits.join(' · ') : ''}`); });
+  const needs = (Array.isArray(d.needs) ? d.needs : []).map(t).filter(Boolean); if (needs.length) lines.push(`Needs: ${needs.join(', ')}`);
+  const more = [t(d.agency) && `Agency: ${t(d.agency)}`, t(d.household) && `People in the home: ${t(d.household)}`, t(d.heard) && `Heard about us: ${t(d.heard)}`].filter(Boolean); if (more.length) lines.push(more.join(' · '));
+  if (t(d.info)) lines.push(`Notes: ${t(d.info)}`);
+  return lines;
+}
 const year = () => new Date().getFullYear();
 const cleanDeep = (v, depth = 0) => {
   if (depth > 4) return null;
@@ -40,7 +56,7 @@ const FORMS = {
       body: p('Thank you for opening your home. We received your request and are putting together a care package for each child.')
         + box([['Children', String((d.children || []).length || 1)], ['Placement date', esc(d.placement_date)], ['Care package', 'Being packed']])
         + p('<b>We will call or text within one business day</b> to set a pickup or drop-off time. Need something sooner? Reply to this email or call 815-200-9086.') }),
-    alert: (d) => [`New placement: ${d.first_name} ${d.last_name}, ${(d.children || []).length || 1} child(ren), placed ${d.placement_date}.`, `Phone: ${d.phone} · ${d.city || ''} ${d.county ? '(' + d.county + ' County)' : ''}`],
+    alert: placementAlert,
     section: 'placements',
   },
   christmas: {

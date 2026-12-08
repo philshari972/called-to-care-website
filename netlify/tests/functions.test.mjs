@@ -97,8 +97,10 @@ const webhook = (await import('../functions/stripe-webhook.mjs')).default;
 let pass = 0; const ok = (c, m) => { assert.ok(c, m); pass++; console.log('  ✓', m); };
 
 console.log('forms');
-let r = await (await post(submit, { form: 'placement', data: { first_name: 'Ann', last_name: 'Lee', email: 'Ann@Example.com', phone: '6305551234', placement_date: '2026-11-04', city: 'Plano', children: [{ first: 'Mia', age: '4' }] } })).json();
+let r = await (await post(submit, { form: 'placement', data: { first_name: 'Ann', last_name: 'Lee', email: 'Ann@Example.com', phone: '6305551234', placement_date: '2026-11-04', city: 'Plano', street: '12 Oak St', zip: '60545', county: 'Kendall', placement_type: 'Kinship', agency: 'DCFS', handoff: 'Please deliver', needs: ['Pajamas', 'Car seat'], info: 'Allergic to <latex>', children: [{ first: 'Mia', age: '4', gender: 'Girl', race: 'White', clothes: '4T', shoes: '9', diaper: '' }] } })).json();
 ok(sent.some((e) => e.to[0] === "jen@wearecalledtocare.com" && /New placement form/.test(e.subject)) && sent.some((e) => e.to[0] === "staff@example.org" && /New placement form/.test(e.subject)), "care package alert also goes to Jen");
+{ const a = sent.find((e) => e.to[0] === 'jen@wearecalledtocare.com' && /New placement form/.test(e.subject)).html;
+  ok(['Wednesday, November 4, 2026 (Kinship)', '12 Oak St, Plano 60545 (Kendall County)', 'Care package: Please deliver', 'Child 1: Mia · age 4, Girl, White · Clothing 4T · Shoes 9', 'Needs: Pajamas, Car seat', 'Agency: DCFS', 'Notes: Allergic to &lt;latex&gt;', 'Ann@Example.com'].every((x) => a.includes(x)) && !a.includes('Diapers'), 'the new placement alert carries every detail from the form'); }
 ok(r.ok, 'placement saved');
 ok(T.contacts[0].email === 'ann@example.com' && T.contacts[0].tags.includes('Foster/Kinship Family') && T.contacts[0].phone === '(630) 555-1234', 'contact created, tagged, phone formatted');
 ok(sent.some((e) => e.to[0] === 'ann@example.com' && /care package/i.test(e.subject)) && sent.some((e) => e.to[0] === 'staff@example.org') && sent.some((e) => e.to[0] === 'boss@example.org'), 'family confirmation + staff alert emailed to every staff address');
@@ -136,6 +138,7 @@ ok(sent.some((e) => e.to[0] === 'bo@x.com' && /receipt/i.test(e.subject) && e.ht
   ok(!sent.some((e) => e.to[0] === 'shari@wearecalledtocare.com' && /^\[Website\] New donation/.test(e.subject)) && sent.some((e) => e.to[0] === 'staff@example.org' && /^\[Website\] New donation/.test(e.subject)), 'letter recipients skip the plain donation alert; other staff still get it');
   ok(L.html.includes('9 Oak Ln') && T.donor_letters.filter((l) => l.kind === 'one-time').length === 1, 'letter email shows the mailing address; letter logged');
   // The Sapphire sponsorship paid above sends Shari a letter of its own.
+  ok(sent.some((e) => e.to[0] === 'wendy@wearecalledtocare.com' && /New sponsorship/.test(e.subject)), 'a new sponsorship alert also goes to the dinner contact');
   const S = sent.find((e) => e.to[0] === 'shari@wearecalledtocare.com' && /^New sponsorship: Bo Ng, \$1,500/.test(e.subject)); const sl = T.donor_letters.find((l) => l.kind === 'sponsorship');
   ok(S && S.attachments?.[0]?.filename === 'Thank-you letter - Bo Ng.pdf' && Buffer.from(S.attachments[0].content, 'base64').subarray(0, 5).toString() === '%PDF-' && sl && sl.payment_id === pay.id, 'a paid sponsorship emails Shari a thank-you letter PDF');
   ok(S.html.includes('2027 Sapphire Sponsor') && S.html.includes('Ng Family') && S.html.includes('1 Main St') && S.html.includes('New sponsorship from Bo Ng'), 'the sponsorship email shows the level, the name for the program and the mailing address');
@@ -296,6 +299,7 @@ console.log('dinner tickets: seats, early access, guest names');
     o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'Wanda@Wait.com', phone: '6305550100', want: 'tables', qty: 1, note: 'Would take 6 seats' });
     const row = T.dinner_waitlist[0]; const mail = sent.slice(n0);
     ok(o.ok && o.place === 1 && row.email === 'wanda@wait.com' && row.want === 'tables' && row.qty === 1 && row.status === 'Waiting' && mail.some((m) => [].concat(m.to)[0] === 'wanda@wait.com' && /waiting list/i.test(m.subject) && /1 table of 10/.test(m.html)) && mail.some((m) => /\[Website\] Charity Dinner waiting list: Wanda Waits/.test(m.subject)), 'when the dinner is sold out, someone can join the waiting list; they get a confirmation and staff are told');
+    ok(mail.some((m) => /waiting list: Wanda Waits/.test(m.subject) && [].concat(m.to)[0] === 'wendy@wearecalledtocare.com'), 'Charity Dinner alerts also go to the dinner contact');
     o = await join({ first_name: 'Walt', last_name: 'Second', email: 'walt@wait.com', want: 'seats', qty: 4 }); ok(o.ok && o.place === 2, 'the waiting list keeps people in the order they joined');
     o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'wanda@wait.com', want: 'seats', qty: 6 }); ok(o.ok && o.place === 1 && o.updated && T.dinner_waitlist.length === 2 && row.qty === 6 && row.want === 'seats', 'joining again changes the request and keeps the place in line');
     o = await join({ first_name: 'Bot', last_name: 'Bot', email: 'bot@wait.com', want: 'seats', qty: 2, website: 'spam' }); ok(o.ok && T.dinner_waitlist.length === 2, 'a bot filling in the hidden field is not added');
@@ -378,6 +382,7 @@ console.log('basket claims and links');
   ok(r.ok && /February 1, 2027/.test(r.deadline) && b2.claimed_at && b2.claim_kind === 'fill' && b2.claimed_name === 'The Aims' && stripeCalls.length === n0, 'claim holds the basket with no payment');
   const mail = sent.slice(m0); ok(mail.some((e) => e.to[0] === 'claim@x.com' && /Spa Day/.test(e.subject) && /Candles/.test(e.html) && /February 1, 2027/.test(e.html)), 'claimer gets the list and the fill-by date');
   ok(mail.some((e) => /Basket claimed/.test(e.subject)), 'staff are told about the claim');
+  ok(mail.some((e) => /Basket claimed/.test(e.subject) && [].concat(e.to)[0] === 'wendy@wearecalledtocare.com'), 'the basket claimed alert also goes to the basket contact');
   r = await (await post(checkout, { action: 'claim', kind: 'basket', item: b2.id, contact: { ...who, email: 'b@x.com', phone: '6305550101' } })).json(); ok(!r.ok && /claimed/.test(r.error), 'a claimed basket cannot be claimed again');
   r = await (await post(checkout, { kind: 'basket', item: b2.id, provider: 'stripe', contact: who })).json(); ok(!r.ok, 'a claimed basket cannot be paid for');
   cfg = await (await (await import('../functions/config.mjs')).default()).json();

@@ -8,7 +8,7 @@ import { seatCount, earlyOk, buyerSeats, EARLY_MAX_SEATS, TABLE_SEATS } from './
 import { nameList, ticketGuestsUrl } from './_sponsor.mjs';
 import { ticketsOpen, claimsOpen, longDate, CHECK_ADDRESS, sendEmail, emailShell, p, box, alertStaff, money as fmtMoney, esc, SITE_URL } from './_lib.mjs';
 import { db, setting, upsertContact, finalizePayment, json, fail, clean, isEmail, looksLikeBot, env, money,
-  SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, dinnerYear } from './_lib.mjs';
+  SPONSOR_LEVELS, TICKET_PRICE, TABLE_PRICE, dinnerYear, dinnerAlso } from './_lib.mjs';
 
 const STRIPE_VERSION = '2024-06-20';
 const form = (obj, prefix = '') => Object.entries(obj).flatMap(([k, v]) => {
@@ -201,7 +201,7 @@ async function ticketCheck(b) {
         + (names.length >= seats ? '' : p(`So we can have your seats ready, please tell us who is coming. Add the names you know now and come back to the same link anytime.`) + `<p style="margin:0 0 16px;"><a href="${link}" style="color:#1E5F82;font-weight:700;">Add your guest names</a></p>`),
       reason: "You're receiving this because you reserved seats for the Charity Dinner & Auction on wearecalledtocare.com." });
     await sendEmail({ to: email, subject: `Your Charity Dinner ${item.purpose === 'table' ? 'table is' : seats === 1 ? 'seat is' : 'seats are'} reserved: mailing your check`, html, template: 'ticket-check', contactId }).catch((e) => console.error('ticket check email', e.message));
-    await alertStaff(`Dinner seats reserved by check: ${name} (${what})`, [`${esc(name)} (${esc(email)}) reserved a <b>${esc(what)}</b> through early access and is mailing a check.`, 'When the check arrives, open the reservation in Tickets &amp; Tables and press Mark Check Received.'], `${SITE_URL()}/admin/?dashboard=1#dinner`).catch(() => {});
+    await alertStaff(`Dinner seats reserved by check: ${name} (${what})`, [`${esc(name)} (${esc(email)}) reserved a <b>${esc(what)}</b> through early access and is mailing a check.`, 'When the check arrives, open the reservation in Tickets &amp; Tables and press Mark Check Received.'], `${SITE_URL()}/admin/?dashboard=1#dinner`, { also: await dinnerAlso() }).catch(() => {});
     return json({ ok: true, reserved: true, seats, amount: fmtMoney(item.amount) });
   } catch (e) { console.error('ticket check failed', e.message); return fail('Sorry, we could not reserve your seats just now. Please try again in a few minutes or contact us.', 500); }
 }
@@ -231,7 +231,7 @@ async function pledge(b) {
         + p(`Write "${DY} Dinner Sponsor" in the memo. We'll email your tax receipt when it arrives. Please send your logo (for signage and the program) to donations@wearecalledtocare.com.`),
       reason: "You're receiving this because you became a Charity Dinner sponsor on wearecalledtocare.com." });
     await sendEmail({ to: email, subject: `Your ${lv.name} is reserved: mailing your check`, html, template: 'sponsor-check', contactId });
-    await alertStaff(`New sponsor (paying by check): ${display}`, [`${lv.name} · ${fmtMoney(item.amount)} · check is coming by mail.`, `Contact: ${clean(c.first)} ${clean(c.last)} · ${email} · ${clean(c.phone)}`], `${SITE_URL()}/admin/#sponsors`);
+    await alertStaff(`New sponsor (paying by check): ${display}`, [`${lv.name} · ${fmtMoney(item.amount)} · check is coming by mail.`, `Contact: ${clean(c.first)} ${clean(c.last)} · ${email} · ${clean(c.phone)}`], `${SITE_URL()}/admin/#sponsors`, { also: await dinnerAlso() });
     return json({ ok: true, check: CHECK_ADDRESS });
   } catch (e) { console.error('pledge', e.message); return fail('Sorry, something went wrong. Please try again or email donations@wearecalledtocare.com.', 500); }
 }
@@ -265,7 +265,8 @@ async function claimBasket(b) {
       reason: "You're receiving this because you claimed a donor basket on wearecalledtocare.com." });
     await sendEmail({ to: email, subject: `You claimed the ${bk.title} basket`, html, template: 'basket-claim', contactId });
     await alertStaff(`Basket claimed: ${bk.title}`, [`${clean(c.first)} ${clean(c.last)} will fill the ${bk.title} basket and bring it in by ${due}.`,
-      `Contact: ${email} · ${clean(c.phone)}`, display ? `Name to show: ${display}` : 'Name to show: (none, giving quietly)'], `${SITE_URL()}/auction/#admin`);
+      `Contact: ${email} · ${clean(c.phone)}`, display ? `Name to show: ${display}` : 'Name to show: (none, giving quietly)'], `${SITE_URL()}/auction/#admin`,
+      { also: await dinnerAlso() });
     return json({ ok: true, deadline: due, dropoff: cl.dropoff || '' });
   } catch (e) { console.error('claim', e.message); return fail('Sorry, something went wrong. Please try again or email donations@wearecalledtocare.com.', 500); }
 }

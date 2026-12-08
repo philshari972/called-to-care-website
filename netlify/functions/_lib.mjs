@@ -179,6 +179,8 @@ export const btn = (t, href) => `<table role="presentation" cellpadding="0" cell
 export const box = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${LINE};border-radius:12px;margin:6px 0 18px;">${rows.map(([k, v]) => `<tr><td style="padding:9px 18px;font-family:${SANS};font-size:14px;color:${MUTED};">${esc(k)}</td><td align="right" style="padding:9px 18px;font-family:${SANS};font-size:14px;color:${NAVY};font-weight:600;">${v}</td></tr>`).join('')}</table>`;
 
 // Staff alert (plain and short).
+// Extra people who get Charity Dinner alerts (ticket sales, the waiting list, sponsorships, basket claims). Changed in admin Settings.
+export const dinnerAlso = () => setting('dinner_alert_email', ['wendy@wearecalledtocare.com']).catch(() => []);
 export async function alertStaff(subject, lines, link, { skip = [], also = [] } = {}) {
   // One address, a comma-separated list, or a JSON list of addresses.
   const raw = await setting('staff_alert_email', 'shari@wearecalledtocare.com');
@@ -276,7 +278,8 @@ export async function finalizePayment(payment, { method } = {}) {
   if (String(c?.org || '').trim()) lines.push(`Organization: ${esc(String(c.org).trim())}`);
   if (c?.email) lines.push(`Email: <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
   if (where) lines.push(`Location: ${esc(where)}`);
-  await alertStaff(`New ${payment.purpose}: ${money(payment.amount)}`, lines, `${SITE_URL()}/admin/#payments`, { skip }).catch(() => {});
+  const also = ['tickets', 'table', 'sponsorship'].includes(payment.purpose) ? await dinnerAlso() : [];
+  await alertStaff(`New ${payment.purpose}: ${money(payment.amount)}`, lines, `${SITE_URL()}/admin/#payments`, { skip, also }).catch(() => {});
 }
 
 // A Support Night stays on the website until 5:30 PM Central on the night itself (or its start time, if it starts earlier). After that the next one shows.

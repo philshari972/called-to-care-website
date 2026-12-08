@@ -2,7 +2,7 @@
 //   POST { first_name, last_name, email, phone, want: 'seats' | 'tables', qty, note, website (honeypot), t }
 // Saves the request, emails the person a confirmation with their place in line, and alerts staff.
 // The same email joining twice updates their request and keeps their place. Needs dinner-waitlist.sql.
-import { db, json, fail, clean, isEmail, fmtPhone, esc, looksLikeBot, upsertContact, sendEmail, alertStaff, emailShell, p, box, ticketsOpen, dinnerYear, SITE_URL } from './_lib.mjs';
+import { db, json, fail, clean, isEmail, fmtPhone, esc, looksLikeBot, upsertContact, sendEmail, alertStaff, dinnerAlso, emailShell, p, box, ticketsOpen, dinnerYear, SITE_URL } from './_lib.mjs';
 import { seatCount, earlyOk, TABLE_SEATS } from './_tickets.mjs';
 
 export const wantText = (w) => w.want === 'tables' ? `${w.qty} ${w.qty === 1 ? 'table' : 'tables'} of ${TABLE_SEATS}` : `${w.qty} ${w.qty === 1 ? 'seat' : 'seats'}`;
@@ -37,7 +37,7 @@ export default async (req) => {
           + box([['Hoping for', esc(wantText(row))], ['Your place in line', ahead ? `${place} (${ahead} ${ahead === 1 ? 'request' : 'requests'} ahead of you)` : 'First']])
           + p('If seats open up, we will contact you in the order requests came in. There is nothing to pay unless we reach you and you say yes.')
           + p('Need to change your request or come off the list? Just reply to this email.'), reason: "You're receiving this because you joined the Charity Dinner waiting list." }) }).catch((e) => console.error('waitlist email', e.message));
-    await alertStaff(`Charity Dinner waiting list: ${first} ${last}`, [`${esc(first)} ${esc(last)} ${mine ? 'updated their request on' : 'joined'} the waiting list, hoping for <b>${esc(wantText(row))}</b>.`, `${esc(email)}${phone ? ' · ' + esc(phone) : ''}`, ...(note ? [`Note: ${esc(note)}`] : []), `${line.length} ${line.length === 1 ? 'request is' : 'requests are'} on the list now.`], `${SITE_URL()}/admin/#dinner`).catch((e) => console.error('waitlist alert', e.message));
+    await alertStaff(`Charity Dinner waiting list: ${first} ${last}`, [`${esc(first)} ${esc(last)} ${mine ? 'updated their request on' : 'joined'} the waiting list, hoping for <b>${esc(wantText(row))}</b>.`, `${esc(email)}${phone ? ' · ' + esc(phone) : ''}`, ...(note ? [`Note: ${esc(note)}`] : []), `${line.length} ${line.length === 1 ? 'request is' : 'requests are'} on the list now.`], `${SITE_URL()}/admin/#dinner`, { also: await dinnerAlso() }).catch((e) => console.error('waitlist alert', e.message));
     return json({ ok: true, place, updated: !!mine });
   } catch (e) { console.error('dinner waitlist', e.message); return fail('We could not save your request just now. Please email donations@wearecalledtocare.com and we will add you by hand.', 500); }
 };
