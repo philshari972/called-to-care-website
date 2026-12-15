@@ -1022,12 +1022,31 @@ document.addEventListener('click',e=>{if(VIEW!=='dinner')return;const r=e.target
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'||VIEW!=='dinner'||!e.target.closest)return;const r=e.target.closest('[data-tixsp]');if(r)r.click()});
 /* Seats held back, each with who it is for. Older holds that were only two numbers open as one row per table or seat, ready for a name. */
 function tixHoldRows(s){if(Array.isArray(s.holds))return s.holds.map(h=>({...h}));const out=[];const each=(kind,n)=>{if(n>40)out.push({kind,qty:n,name:'',sponsor:false});else for(let i=0;i<n;i++)out.push({kind,qty:1,name:'',sponsor:false})};each('table',s.held_tables||0);each('seats',s.held_seats||0);return out}
-function tixHeld(lv){if(!TIX.data)return'';const s=TIX.data.seats,rows=tixHoldRows(s);if(!rows.length)return'';const edit=lv==='edit';
+function tixHeld(lv){if(!TIX.data)return'';const s=TIX.data.seats,rows=tixHoldRows(s);if(!rows.length)return'';const edit=lv==='edit',saved=Array.isArray(s.holds);
  const what=h=>h.kind==='table'?(h.qty>1?`${h.qty} tables of 10`:'Table of 10'):`${h.qty} seat${h.qty>1?'s':''}`;
+ const who=h=>h.name?`<b>${esc(h.name)}</b>`:'<span class="note">No name yet</span>';
+ /* Holds joined on one private link show as one line, ready to copy or email. */
+ const groups=new Map();rows.forEach(h=>{if(h.link){if(!groups.has(h.link))groups.set(h.link,[]);groups.get(h.link).push(h)}});const loose=rows.filter(h=>!h.link);
+ const gRow=([link,hs])=>{const t=hs.filter(h=>h.kind==='table').reduce((n,h)=>n+h.qty,0),se=hs.filter(h=>h.kind==='seats').reduce((n,h)=>n+h.qty,0),names=[...new Set(hs.map(h=>h.name).filter(Boolean))],url=hs[0].url||'',sent=hs.find(h=>h.sent_to);
+  const w=[t?(t===1?'1 table of 10':t+' tables of 10'):'',se?(se===1?'1 seat':se+' seats'):''].filter(Boolean).join(' and ');
+  return`<tr><td>${names.length?`<b>${esc(names.join(', '))}</b>`:'<span class="note">No name yet</span>'}<span class="sub">${sent?`Emailed to ${esc(sent.sent_to)}${sent.sent_at?' on '+fmtD(D(sent.sent_at)):''}`:'Link ready. Not emailed yet.'}</span></td><td>${w}<span class="sub">${money(t*1000+se*100)}</span></td><td>${edit&&url?`<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end"><button class="btn primary" type="button" style="padding:6px 12px;font-size:.82rem" data-tix="hold-copy" data-url="${esc(url)}">Copy Link</button><button class="btn" type="button" style="padding:6px 12px;font-size:.82rem" data-tix="hold-email" data-link="${link}" data-what="${esc(w)}" data-name="${esc(names[0]||'')}" data-to="${esc(sent?sent.sent_to:'')}">Email Link</button><button class="btn" type="button" style="padding:6px 12px;font-size:.82rem" data-tix="hold-unlink" data-link="${link}">Remove Link</button></div>`:''}</td></tr>`};
  return`<div class="panel"><header><h2>Held Back</h2><span class="note">${s.held} seat${s.held===1?'':'s'} not for sale</span>${edit?'<button class="btn" type="button" data-tix="seats">Edit Holds</button>':''}</header>
- <div class="tablewrap"><table><thead><tr><th>Held for</th><th>What</th><th></th></tr></thead><tbody>
- ${rows.map(h=>`<tr><td>${h.name?`<b>${esc(h.name)}</b>`:'<span class="note">No name yet</span>'}${h.note?`<span class="sub">${esc(h.note)}</span>`:''}</td><td>${what(h)}</td><td>${h.sponsor?'<span class="pill s-info">For a sponsorship</span>':''}</td></tr>`).join('')}
- </tbody></table></div></div>`}
+ ${groups.size?`<div class="tablewrap"><table><thead><tr><th>Private link for</th><th>What they will pay for</th><th></th></tr></thead><tbody>${[...groups].map(gRow).join('')}</tbody></table></div>`:''}
+ ${loose.length?`<div class="tablewrap"><table><thead><tr>${edit&&saved?'<th style="width:36px"></th>':''}<th>Held for</th><th>What</th><th></th></tr></thead><tbody>
+ ${loose.map(h=>`<tr>${edit&&saved?`<td>${h.sponsor?'':`<input type="checkbox" data-hold-pick="${esc(h.id)}" aria-label="Choose the hold for ${esc(h.name||'no name yet')}" style="width:18px;height:18px">`}</td>`:''}<td>${who(h)}${h.note?`<span class="sub">${esc(h.note)}</span>`:''}</td><td>${what(h)}</td><td>${h.sponsor?'<span class="pill s-info">For a sponsorship</span>':''}</td></tr>`).join('')}
+ </tbody></table></div>`:''}
+ ${edit?(saved?(loose.some(h=>!h.sponsor)?`<div style="padding:12px 18px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" data-tix="hold-link">Make a Link for the Ticked Holds</button><span class="note" style="flex:1;min-width:220px">Tick one hold, or tick several to send them together on one link. The person pays for exactly what is held, by card or check, then adds their guest names.</span></div>`:''):`<p class="note" style="margin:0;padding:12px 18px">To send someone a private link for their held seats, press Edit Holds and Save once so each hold has its own line.</p>`):''}
+ </div>`}
+function tixHoldEmail(b){const link=b.dataset.link;
+ layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><form class="box" id="holdMail" role="dialog" aria-modal="true" aria-label="Email the link" style="max-width:520px">
+  <button class="x" type="button" data-close aria-label="Close">×</button>
+  <span class="label" style="color:var(--pink)">Held seats</span><h3>Email the Link</h3>
+  <p class="note">They get an email saying you are holding <b>${esc(b.dataset.what)}</b> for them, with a button to complete the reservation by card or check.</p>
+  <label class="field" for="hm-email">Send to<input id="hm-email" type="email" required autocomplete="off" value="${esc(b.dataset.to||'')}" placeholder="name@example.com"></label>
+  <label class="field" for="hm-first">First name for the greeting (optional)<input id="hm-first" maxlength="60" value="${esc((b.dataset.name||'').split(/[ ,&]/)[0])}"></label>
+  <p class="err" id="hm-err" role="alert"></p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="submit">Send the Email</button><button class="btn" type="button" data-close>Cancel</button></div></form></div>`);
+ $('#holdMail').addEventListener('submit',async e=>{e.preventDefault();const sb=e.target.querySelector('[type=submit]');bbusy(sb,true);try{const r=await tixFn({action:'hold-email',link,email:$('#hm-email').value,first_name:$('#hm-first').value});TIX.data=r;closeLayer();render();toast('Link emailed to '+r.sentTo)}catch(x){$('#hm-err').textContent=x.message;bbusy(sb,false)}})}
 function tixSeatsForm(){const s=TIX.data.seats;let rows=tixHoldRows(s);
  const rowHtml=(h,i)=>`<div class="tx-hold" data-i="${i}" style="display:grid;grid-template-columns:minmax(0,1fr) 132px 74px;gap:8px;align-items:end;padding:10px 0;border-top:1px solid var(--line)">
    <label class="field" style="margin:0" for="tx-hn-${i}">Held for<input id="tx-hn-${i}" data-h="name" maxlength="120" placeholder="Name, family or company" value="${esc(h.name||'')}"></label>
@@ -1070,6 +1089,10 @@ function tixPanel(r,lv){const edit=lv==='edit',left=r.qty-r.gnames.length;
   ${edit?`<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" type="button" data-tix="save-names" data-id="${r.id}">Save Names</button>${left>0?`<button class="btn" type="button" data-tix="remind" data-id="${r.id}">Email a Reminder Now</button>`:''}${r.gtoken?`<button class="btn" type="button" data-tix="copy-guest" data-token="${esc(r.gtoken)}">Copy Their Guest Link</button>`:''}</div>`:''}</div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-tix]');if(!b)return;const a=b.dataset.tix;
  if(a==='seats'){tixSeatsForm();return}
+ if(a==='hold-copy'){const okc=await copyTxt(b.dataset.url);toast(okc?'Link copied. Paste it into a text or an email.':'Could not copy. '+b.dataset.url,!okc);return}
+ if(a==='hold-email'){tixHoldEmail(b);return}
+ if(a==='hold-link'){const ids=[...document.querySelectorAll('[data-hold-pick]:checked')].map(x=>x.dataset.holdPick);if(!ids.length){toast('Tick at least one hold first.',true);return}bbusy(b,true);try{TIX.data=await tixFn({action:'hold-link',ids});render();toast(ids.length>1?'One link made for those '+ids.length+' holds':'Link made')}catch(x){toast(x.message,true);bbusy(b,false)}return}
+ if(a==='hold-unlink'){if(!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? The link stops working';return}bbusy(b,true);try{TIX.data=await tixFn({action:'hold-unlink',link:b.dataset.link});render();toast('Link removed. The seats are still held.')}catch(x){toast(x.message,true);bbusy(b,false)}return}
  if(a==='wait'){const st=b.dataset.st;if(st==='Removed'&&!b.dataset.sure){b.dataset.sure='1';b.textContent='Sure? Take them off the list';return}bbusy(b,true);try{TIX.data=await tixFn({action:'wait-status',id:b.dataset.id,status:st});render();toast(st==='Removed'?'Taken off the waiting list':'Waiting list updated')}catch(x){toast(x.message,true);bbusy(b,false)}return}
  if(a==='money'){tixMoney();return}
  if(a==='add-manual'){tixManualForm(null);return}

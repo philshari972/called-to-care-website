@@ -632,7 +632,14 @@ html:not(.tickets-sold) .tix-sold{display:none!important}html.tickets-sold .hero
 html.tickets-sold.dn-on .hero-line{max-width:17ch}
 /* Charity Dinner page, sold out: the ticket cards give way to one clear invitation to the waiting list, and the section moves to the top of the page. */
 html.tickets-sold #tickets>.wrap.g2{display:none}
-#tixSold{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+#tixSold,#tixHold{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+/* A private link for seats being held: that one reservation replaces the ticket cards (and the sold-out message). */
+html.has-hold #tickets>.wrap.g2,html.has-hold #tixSold{display:none!important}
+#tixHold[hidden],#tixHoldGone[hidden]{display:none}
+#tixHold .sold-ways{grid-template-columns:minmax(0,1fr);max-width:620px}
+#tixHold .hold-total{font-family:var(--serif);font-size:clamp(2rem,4vw,2.8rem);line-height:1}
+#tixHoldGone{text-align:center;margin-bottom:36px}
+#tickets .pair-note{border-left:4px solid var(--pink);padding:4px 0 4px 16px;margin:0}html.masq-on #tickets .pair-note{border-left-color:#DDB65A}
 #tixSold .sold-lede{max-width:40rem;margin:0;font-size:1.1rem}
 .sold-ways{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;width:100%;max-width:980px;margin-top:18px;align-items:stretch}
 .sold-ways .tier{justify-content:space-between;gap:16px}.sold-ways .tier p{margin:0}
@@ -1159,6 +1166,15 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   <div class="dinner-band photo has-img" style="--pos:50% 45%"><img src="assets/charity-dinner.jpg" alt="Guests at round tables raising bid paddles during the Called to Care charity auction" width="2200" height="1467"></div>
 
   <section class="b-pink" id="tickets" style="padding-block:72px">
+    <div class="wrap" id="tixHoldGone" hidden><p><b>This reservation link is no longer active.</b> It may already have been used. If you need help, email <a href="mailto:donations@wearecalledtocare.com">donations@wearecalledtocare.com</a>.</p></div>
+    <div class="wrap" id="tixHold" hidden>
+      <span class="label">Reserved for you</span>
+      <h2 class="d2 c-navy" id="tixHoldTitle">Your seats are waiting.</h2>
+      <p class="sold-lede">We are holding <b id="tixHoldWhat"></b> for you at the Charity Dinner &amp; Auction, Saturday, March 13, 2027 at Whitetail Ridge Golf Club in Yorkville.</p>
+      <div class="sold-ways">
+        <div class="lab tier sold-main"><div class="tier-top"><span class="label" id="tixHoldName">Your Reservation</span><span class="hold-total" id="tixHoldTotal"></span></div><p>Pay by card, or choose to mail a check. Afterward you can add the names of your guests.</p><button type="button" class="pill p-hot sold-btn" id="tixHoldGo">Complete My Reservation</button></div>
+      </div>
+    </div>
     <div class="wrap tix-sold" id="tixSold">
       <span class="label">Tickets</span>
       <h2 class="d2 c-navy">Tickets are sold out.</h2>
@@ -1169,10 +1185,9 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       </div>
     </div>
     <div class="wrap g2" style="align-items:center;gap:40px">
-      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p class="tix-early-on tix-when"><b>Charity Dinner &amp; Auction</b><br>Saturday, March 13, 2027 · Whitetail Ridge Golf Club, Yorkville</p><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Tickets go on sale December 15 at noon.</b></p><p class="early-note tix-early-on"><b>Early access, with our thanks.</b> You can reserve up to 10 seats, which is one full table, before tickets open to everyone on December 15. Early access ends Monday, December 14 at 10:00 PM.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
-      <div class="g2" style="gap:20px">
-        <div class="lab cap-hot tier"><div class="tier-top"><span class="label">Single Ticket</span><span class="price">$100</span></div><ul class="perks"><li>Dinner, auction, and program for one guest</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-hot pick tix-on" data-item="ticket" data-name="Dinner Ticket" data-price="100" data-qty="1">Buy Tickets</button></div>
-        <div class="lab cap-navy tier"><div class="tier-top"><span class="label">Table of 10</span><span class="price">$1,000</span></div><ul class="perks"><li>Reserved table for 10 guests</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-navy pick tix-on" data-item="table" data-name="Table of 10" data-price="1000">Reserve a Table</button></div>
+      <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p class="tix-early-on tix-when"><b>Charity Dinner &amp; Auction</b><br>Saturday, March 13, 2027 · Whitetail Ridge Golf Club, Yorkville</p><p>An evening of dinner, an auction, and stories of hope for foster and adoptive families.</p><p class="pair-note tix-on"><b>This year's dinner is in high demand.</b> So more friends can join us, tickets are available up to two at a time. You are welcome to come back for another pair while seats last.</p><p class="tix-off"><b>Tickets go on sale December 15 at noon.</b></p><p class="early-note tix-early-on"><b>Early access, with our thanks.</b> You can reserve up to 10 seats, which is one full table, before tickets open to everyone on December 15. Early access ends Monday, December 14 at 10:00 PM.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
+      <div class="g2" style="gap:20px;grid-template-columns:minmax(0,1fr)">
+        <div class="lab cap-hot tier"><div class="tier-top"><span class="label">Dinner Tickets</span><span class="price">$100</span></div><ul class="perks"><li>Dinner, auction, and program for each guest</li><li>Up to two tickets per order</li></ul><span class="pill p-line tix-off soon" style="color:var(--navy)">On Sale Soon</span><span class="tix-off soon-cd" data-countdown="2026-12-15T12:00:00-06:00" data-short="1">On sale Dec 15 at noon</span><button type="button" class="pill p-hot pick tix-on" data-item="ticket" data-name="Dinner Ticket" data-price="100" data-qty="1">Buy Tickets</button></div>
       </div>
     </div>
   </section>
@@ -1940,7 +1955,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
           <div class="q" id="coBkWrap" hidden><span class="lbl">How Would You Like to Give <span class="nw">This Basket?</span></span>
             <div class="choices"><label class="choice" for="co-bk1"><input type="radio" id="co-bk1" name="bkhow" value="pay" checked> Pay its cost online now</label><label class="choice" for="co-bk2"><input type="radio" id="co-bk2" name="bkhow" value="fill"> Claim it and fill it myself</label></div>
             <div class="check-note" id="coClaimNote" hidden></div></div>
-          <label class="q" for="co-qty" id="coQtyWrap" hidden><span class="lbl">Number of <span class="nw">Tickets<span class="req">*</span></span></span><input id="co-qty" name="qty" type="number" min="1" max="20" value="1" inputmode="numeric"></label>
+          <label class="q" for="co-qty" id="coQtyWrap" hidden><span class="lbl">Number of <span class="nw">Tickets<span class="req">*</span></span></span><input id="co-qty" name="qty" type="number" min="1" max="2" value="2" inputmode="numeric"></label>
           <label class="q" for="co-display" id="coDisplayWrap"><span class="lbl">Name as It Should Appear on <span class="nw">Signage<span class="req">*</span></span></span><input id="co-display" name="display_name" placeholder="Company, family, or individual"></label>
           <div class="c2">
             <label class="q" for="co-first"><span class="lbl">First <span class="nw">Name<span class="req">*</span></span></span><input id="co-first" name="first_name" autocomplete="given-name" required></label>
@@ -2080,7 +2095,9 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   C2C.busy=(btn,on,txt)=>{if(!btn)return;if(on){btn.dataset.txt=btn.textContent;btn.textContent=txt||'Sending…';btn.disabled=true}else{btn.textContent=btn.dataset.txt||btn.textContent;btn.disabled=false}};
   // ?early=<code> is the private early-access link for monthly partners: tickets before they open to everyone.
   const EARLY=(new URLSearchParams(location.search).get('early')||'').slice(0,64);
-  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&(c.ticketsOn||c.early)&&c.seatsLeft!=null){const sold=c.seatsLeft<=0;h.classList.toggle('tickets-sold',sold);try{sold?localStorage.setItem('c2c-dinner-sold','1'):localStorage.removeItem('c2c-dinner-sold')}catch(e){}}if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}const sn=c&&c.supportNights&&c.supportNights[0];if(sn&&sn.starts_at){const d=new Date(sn.starts_at);if(!isNaN(d))paintSN(d);}return C2C.cfg;});
+  // ?hold=<code> is a private link for seats we are holding for one person.
+  const HOLD=(new URLSearchParams(location.search).get('hold')||'').slice(0,40);
+  C2C.ready=fetch('/.netlify/functions/config'+(HOLD?'?hold='+encodeURIComponent(HOLD):EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&c.hold&&!c.hold.gone){C2C.hold=HOLD;h.classList.add('has-hold');}if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&(c.ticketsOn||c.early)&&c.seatsLeft!=null){const sold=c.seatsLeft<=0;h.classList.toggle('tickets-sold',sold);try{sold?localStorage.setItem('c2c-dinner-sold','1'):localStorage.removeItem('c2c-dinner-sold')}catch(e){}}if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}const sn=c&&c.supportNights&&c.supportNights[0];if(sn&&sn.starts_at){const d=new Date(sn.starts_at);if(!isNaN(d))paintSN(d);}return C2C.cfg;});
   // honeypot field on every form (people never see it; bots fill it in)
   document.querySelectorAll('form').forEach(f=>{if(!f.querySelector('.hp'))f.insertAdjacentHTML('beforeend','<input class="hp" name="c2c_hp_x7" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore aria-hidden="true">')});
   const hp=f=>(f.querySelector('.hp')||{}).value||'';
@@ -2181,12 +2198,12 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       $('coAmtLbl').textContent=isStand?'How Much Did Your Stand Raise?':isPartner&&!o.recurring?'Gift Amount':'Monthly Amount'; $('coAmtHint').hidden=true; $('co-amt').setAttribute('aria-label',(isPartner||isStand)&&!o.recurring?'Other amount':'Other monthly amount');
       $('coFreqWrap').hidden=!o.freq; document.querySelectorAll('[data-cofreq]').forEach(b=>b.classList.toggle('on',(b.dataset.cofreq==='monthly')===!!o.recurring));
       const isBasket=o.kind==='basket';
-      if(isTicket){const cf=C2C.cfg||{},lim=Math.max(1,Math.min(C2C.early?(cf.earlyMax||10):20,cf.seatsLeft==null?20:cf.seatsLeft)),q=$('co-qty');q.max=lim;if((+q.value||1)>lim)q.value=lim;}
+      if(isTicket){const cf=C2C.cfg||{},lim=Math.max(1,Math.min(C2C.early?(cf.earlyMax||10):(cf.ticketMax||2),cf.seatsLeft==null?20:cf.seatsLeft)),q=$('co-qty');q.max=lim;if((+q.value||1)>lim)q.value=lim;}
       $('coQtyWrap').hidden=!isTicket; $('coDisplayWrap').hidden=isTicket||isTable||(isGift&&!isPartner&&!isStand); $('co-display').required=isPartner||!(isTicket||isTable||isGift||isBasket);
       const dl=$('coDisplayWrap').querySelector('.lbl'); dl.dataset.orig=dl.dataset.orig||dl.innerHTML;
       dl.innerHTML=isBasket?'Name to Show on the <span class="nw">Basket (optional)</span>':isPartner?'Business or Church <span class="nw">Name<span class="req">*</span></span>':isStand?'Who Ran the <span class="nw">Stand? (optional)</span>':dl.dataset.orig; $('co-display').placeholder=isBasket?'Leave blank to give quietly':isPartner?'Your business or church':isStand?'Kids\' first names, a family, or a group':'Company, family, or individual';
       $('coGuestsWrap').hidden=!(isTicket||isTable||['legacy','gold','platinum','diamond'].includes(o.item));
-      const isSp=o.kind==='sponsorship'; $('coHowWrap').hidden=!(isSp||((isTicket||isTable)&&!!C2C.early)); $('co-how1').checked=true;   /* early-access buyers may mail a check for their seats */
+      const isSp=o.kind==='sponsorship'; $('coHowWrap').hidden=!(isSp||((isTicket||isTable)&&(!!C2C.early||!!o.hold))); $('co-how1').checked=true;   /* early-access buyers may mail a check for their seats */
       $('coCheckHint').textContent=isSp?"We'll reserve your sponsorship now and email these details to you.":"We'll hold your seats now and email these details to you. Your seats are confirmed when your check arrives.";
       $('coBkWrap').hidden=!(isBasket&&claimsOn()); $(o.claim&&isBasket&&claimsOn()?'co-bk2':'co-bk1').checked=true;
       if(isBasket) $('coClaimNote').innerHTML=`<b>We'll hold this basket for you.</b> Fill it with what's on its list and bring or send it in by <b>${esc(claimBy())}</b>. We'll email you the list and drop-off details. Nothing is charged.`;
@@ -2201,8 +2218,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     C2C.ready.then(c=>{const left=c&&c.seatsLeft; if(left==null) return; const n=$('tixLeft'), tk=document.querySelector('#tickets .pick[data-item="ticket"]'), tb=document.querySelector('#tickets .pick[data-item="table"]');
       const toWait=(b,want)=>{if(!b)return;const w=b.cloneNode(false);w.classList.remove('pick');w.textContent='Join the Waiting List';w.addEventListener('click',()=>C2C.openWaitlist(want,left));b.replaceWith(w);};
       if(left<=0){const ts=$('tickets'),pg=ts&&ts.closest('.page');if(pg&&pg.firstElementChild!==ts){pg.insertBefore(ts,pg.firstElementChild);ts.classList.add('tix-top');}toWait(tk,'seats');toWait(tb,'tables'); n.textContent='The dinner is sold out. Join the waiting list and we will contact you if seats open up.'; n.hidden=false; return;}
-      if(left<10&&tb){toWait(tb,'tables');}
-      if(left<=40){n.textContent=(left===1?'Only 1 seat left.':`Only ${left} seats left.`)+(left<10?' No full tables are left, but you can join the waiting list for one.':''); n.hidden=false;}
+      if(left<=40){n.textContent=(left===1?'Only 1 seat left.':`Only ${left} seats left.`); n.hidden=false;}
     });
     // Waiting list panel
     (function(){const w=$('waitlist'),wf=$('wlForm'); if(!w||!wf) return; let want='seats';
@@ -2224,6 +2240,13 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
         wf.hidden=true;$('wlDone').hidden=false;C2C.busy(b,false);wf.reset();});
     })();
     // Early-access visitors came to buy: put the tickets first, right under the menu, with the invitation below.
+    // A private link for held seats: show that one reservation at the top of the Charity Dinner page.
+    C2C.ready.then(c=>{const g=c&&c.hold; if(!g) return; const t=$('tickets'), pg=t&&t.closest('.page'); if(!pg) return;
+      if(pg.firstElementChild!==t){pg.insertBefore(t,pg.firstElementChild); t.classList.add('tix-top');} setTimeout(()=>window.scrollTo(0,0),350);
+      if(g.gone){$('tixHoldGone').hidden=false; return;}
+      $('tixHoldWhat').textContent=g.what; $('tixHoldTotal').textContent=fmt(g.amount); if(g.name) $('tixHoldName').textContent='Held for '+g.name; $('tixHold').hidden=false;
+      const one=g.seats===1||g.what==='1 table of 10'; $('tixHoldTitle').textContent=g.what==='1 table of 10'?'Your table is waiting.':g.seats===1?'Your seat is waiting.':'Your seats are waiting.';
+      $('tixHoldGo').addEventListener('click',()=>C2C.openCheckout({kind:'table',item:'hold',name:g.what,price:g.amount,title:'Complete Your Reservation',hold:true}));});
     C2C.ready.then(c=>{ if(!(c&&c.early)) return; const t=$('tickets'), pg=t&&t.closest('.page'); if(!pg) return; pg.insertBefore(t,pg.firstElementChild); t.classList.add('tix-top'); setTimeout(()=>window.scrollTo(0,0),350);});
     // Donor baskets (added by the committee in the Auction Admin)
     const givenTag=(b,style)=>`<span class="given-tag"${style||''}>${b.claimed?'CLAIMED':'GIVEN'}${b.givenBy?`<b>Thank you, ${esc(b.givenBy)}</b>`:'<b>Thank you!</b>'}</span>`;
@@ -2304,7 +2327,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       setTimeout(()=>C2C.openShade(amt),350);});
     document.addEventListener('click',e=>{const a=e.target.closest('[data-shade]');if(!a)return;e.preventDefault();C2C.openShade(50);});
     const isSeats=()=>cur&&(cur.kind==='tickets'||cur.kind==='table');
-    const byCheck=()=>cur&&(cur.kind==='sponsorship'||(isSeats()&&!!C2C.early))&&$('co-how2').checked;
+    const byCheck=()=>cur&&(cur.kind==='sponsorship'||(isSeats()&&(!!C2C.early||!!cur.hold)))&&$('co-how2').checked;
     const claiming=()=>cur&&cur.kind==='basket'&&!$('coBkWrap').hidden&&$('co-bk2').checked;
     function howUpd(){const c=byCheck(), k=claiming();$('coCheckNote').hidden=!c;$('coClaimNote').hidden=!k;
       $('coNext').textContent=c?(isSeats()?'Reserve My Seats':'Reserve My Sponsorship'):k?'Claim This Basket':'Continue to Payment';$('coPaypal').style.display=c||k?'none':'';
@@ -2319,7 +2342,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
       if(bad.length){$('coErr').textContent='Please fill in the fields marked in pink.'; bad[0].focus(); return false;}
       if(cur.min&&!(cur.price>=cur.min)){$('coErr').textContent=`Monthly partner gifts start at ${fmt(cur.min)} a month.`; $('co-amt').focus(); return false;}
       if(cur.choose&&!(cur.price>=5)){$('coErr').textContent='Enter an amount of $5 or more.'; $('co-amt').focus(); return false;} $('coErr').textContent=''; return true;}
-    const payload=provider=>({action:'start',provider,kind:cur.kind,item:cur.item,early:C2C.early||'',qty:+$('co-qty').value||1,amount:cur.price,recurring:!!cur.recurring,designation:cur.fund||'',partner:!!cur.partner,lemonade:!!cur.lemonade,
+    const payload=provider=>({action:'start',provider,kind:cur.kind,item:cur.item,early:C2C.early||'',hold:cur.hold?C2C.hold||'':'',qty:+$('co-qty').value||1,amount:cur.price,recurring:!!cur.recurring,designation:cur.fund||'',partner:!!cur.partner,lemonade:!!cur.lemonade,
       display_name:f.display_name.value,guests:f.guest_names.value,website:hp(f),t:C2C.t,contact:{first:f.first_name.value,last:f.last_name.value,email:f.email.value,phone:f.phone.value,street:f.street.value,city:f.city.value,state:f.state.value,zip:f.zip.value,...(cur.partner?{org:f.display_name.value}:{})}});
     function done(note){
       if(cur.kind==='basket'){ const bk=(C2C.cfg.baskets||[]).find(x=>x.id===cur.item); if(bk){bk.given=true;bk.givenBy=f.display_name.value.trim();} C2C.renderBaskets&&C2C.renderBaskets();
@@ -2339,8 +2362,8 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
           step('done');}catch(x){$('coErr').textContent=x.message}finally{C2C.busy(b,false);howUpd()}return}
       if(byCheck()){const b=$('coNext');C2C.busy(b,true,'Reserving…');
         try{const r=await C2C.api('checkout',{...payload('check'),action:'pledge'});
-          const seats=isSeats(), what=seats?(cur.kind==='table'?'table of 10':`${r.seats} ${r.seats===1?'seat':'seats'}`):'';
-          $('coDoneMsg').innerHTML=seats?`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(what)}</b> (${esc(r.amount)}) ${cur.kind==='table'||r.seats===1?'is':'are'} reserved.`:`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(cur.name)}</b> (${fmt(cur.price)}) is reserved.`;
+          const seats=isSeats(), what=seats?(cur.hold?cur.name:cur.kind==='table'?'table of 10':`${r.seats} ${r.seats===1?'seat':'seats'}`):'';
+          $('coDoneMsg').innerHTML=seats?`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(what)}</b> (${esc(r.amount)}) ${cur.hold?(r.seats===1||cur.name==='1 table of 10'?'is':'are'):cur.kind==='table'||r.seats===1?'is':'are'} reserved.`:`Thank you, ${esc(f.first_name.value)}! Your <b>${esc(cur.name)}</b> (${fmt(cur.price)}) is reserved.`;
           $('coDoneNote').innerHTML=`<span class="check-note" style="display:block"><b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:<br>Called to Care<br>15450 State Route 47<br>Newark, IL 60541<br>Memo: 2027 Dinner ${seats?'Tickets':'Sponsor'}</span><br>We emailed these details${seats?" and a link for your guests' names":''} to ${esc(f.email.value)}. Questions? donations@wearecalledtocare.com`;
           step('done');}catch(x){$('coErr').textContent=x.message}finally{C2C.busy(b,false);howUpd()}return}
       const b=$('coNext'); C2C.busy(b,true,'One moment…');

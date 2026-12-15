@@ -1,9 +1,9 @@
 // GET /.netlify/functions/config  -> public settings the website needs (no secrets).
 import { env, json, db, setting, ticketsOpen, claimsOpen, supportNightOpen } from './_lib.mjs';
-import { seatCount, earlyOk, EARLY_MAX_SEATS } from './_tickets.mjs';
+import { seatCount, earlyOk, EARLY_MAX_SEATS, PUBLIC_MAX_TICKETS, holdGroup } from './_tickets.mjs';
 
 export default async (req) => {
-  let early = false, seatsLeft = null;
+  let early = false, seatsLeft = null, hold = null;
   let supportNights = [], ticketsOn = false, baskets = [], basketClaims = { open: false, deadline: '' };
   try {
     ticketsOn = await ticketsOpen();
@@ -11,6 +11,9 @@ export default async (req) => {
     const k = req ? new URL(req.url).searchParams.get('early') : '';
     if (!ticketsOn && k) early = await earlyOk(k.slice(0, 64));
     if (ticketsOn || early) seatsLeft = (await seatCount()).left;
+    // ?hold=<code> is a private link for seats held back for one person: what is held and what it costs, or gone when it no longer works.
+    const hk = req ? new URL(req.url).searchParams.get('hold') : '';
+    if (hk) { const g = await holdGroup(hk.slice(0, 40)); hold = g ? { name: g.name, what: g.what, tables: g.tables, singles: g.singles, seats: g.seats, amount: g.amount } : { gone: true }; }
     supportNights = (await db(`events?kind=eq.support_night&registration_open=eq.true&starts_at=gte.${new Date().toISOString()}&order=starts_at.asc&limit=6&select=id,title,starts_at,location`))
       .filter((e) => supportNightOpen(e.starts_at)).sort((a, b) => new Date(a.starts_at) - new Date(b.starts_at)).slice(0, 4);
   } catch (e) { console.error('config', e.message); }
@@ -28,7 +31,7 @@ export default async (req) => {
     stripeKey: env('STRIPE_PUBLISHABLE_KEY'),
     paypalClientId: env('PAYPAL_CLIENT_ID'),
     paypalEnv: env('PAYPAL_ENV', 'sandbox'),
-    ticketsOn, early, earlyMax: EARLY_MAX_SEATS, seatsLeft, supportNights, baskets, basketClaims,
+    ticketsOn, early, earlyMax: EARLY_MAX_SEATS, ticketMax: PUBLIC_MAX_TICKETS, seatsLeft, ...(hold ? { hold } : {}), supportNights, baskets, basketClaims,
     supabaseUrl: env('SUPABASE_URL'),
     supabaseKey: env('SUPABASE_PUBLISHABLE_KEY'),   // public by design; row rules protect the data
   }), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=60' } });

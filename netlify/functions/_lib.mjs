@@ -274,6 +274,8 @@ export async function finalizePayment(payment, { method } = {}) {
     await db(`baskets?id=eq.${meta.basket_id}`, { method: 'PATCH', body: { claimed_at: new Date().toISOString(), claimed_payment: payment.id,
       claimed_contact: payment.contact_id, claimed_name: meta.display_name || '', claim_kind: 'paid', held_until: null, updated_at: new Date().toISOString() } }).catch((e) => console.error('basket', e.message));
   }
+  // Bought through a private link for seats that were being held: they are a purchase now, so the hold comes off the held list.
+  if (meta.hold && !meta.check) { try { await (await import('./_tickets.mjs')).releaseHold(meta.hold); } catch (e) { console.error('release hold', e.message); } }
   const c = await sendReceipt(payment, { receipt, method, guestLink, DY, meta });
   // Donations and sponsorships: the people who get thank-you letters (Shari) don't also get the plain alert; everyone else still does.
   let skip = [];

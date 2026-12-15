@@ -4,7 +4,7 @@
 //   -> Stripe: { clientSecret, paymentId }  |  PayPal: { orderID, paymentId }
 //   { action:'capture', orderID }  (PayPal, after the buyer approves)
 // Prices are decided here on the server, never by the browser.
-import { seatCount, earlyOk, buyerSeats, EARLY_MAX_SEATS, TABLE_SEATS } from './_tickets.mjs';
+import { seatCount, earlyOk, buyerSeats, EARLY_MAX_SEATS, TABLE_SEATS, PUBLIC_MAX_TICKETS, PUBLIC_TABLES, holdGroup, releaseHold } from './_tickets.mjs';
 import { nameList, ticketGuestsUrl } from './_sponsor.mjs';
 import { ticketsOpen, claimsOpen, longDate, CHECK_ADDRESS, sendEmail, emailShell, p, box, alertStaff, money as fmtMoney, esc, SITE_URL } from './_lib.mjs';
 import { db, setting, upsertContact, finalizePayment, json, fail, clean, isEmail, looksLikeBot, env, money,
@@ -66,10 +66,15 @@ async function price(b) {
     return { purpose: 'sponsorship', amount: lv.price, description: `${DY} Charity Dinner: ${lv.name}`, tags: [`Sponsor ${DY}`, 'Charity Dinner Sponsor'] };
   }
   if (b.kind === 'tickets' || b.kind === 'table') {
+    // A private link for seats held back for this person: they buy exactly what is held, whether or not tickets are open or sold out.
+    if (b.hold) { const g = await holdGroup(clean(b.hold, 40)); if (!g) throw new Error('This reservation link is no longer active. It may already have been used. Please email donations@wearecalledtocare.com and we will help.');
+      return { purpose: g.tables ? 'table' : 'tickets', amount: g.amount, description: `${DY} Charity Dinner: ${g.tables && !g.singles && g.tables === 1 ? 'Table of 10' : g.what}`, qty: g.seats, hold: g.link, what: g.what, year: DY, tags: [`Dinner Guest ${DY}`] }; }
     // Open to everyone from Dec 15 (or when staff open it). Before that, only the private early-access link works, with a limit per buyer.
     const open = await ticketsOpen(); const early = !open && (await earlyOk(clean(b.early, 64)));
     if (!open && !early) throw new Error('Dinner tickets go on sale December 15 at noon.');
+    if (!early && b.kind === 'table' && !PUBLIC_TABLES) throw new Error('Full tables are not available right now. Because of the demand for seats, tickets are available up to two at a time.');
     const qty = b.kind === 'table' ? TABLE_SEATS : Math.max(1, Math.min(20, parseInt(b.qty, 10) || 1));
+    if (!early && b.kind === 'tickets' && qty > PUBLIC_MAX_TICKETS) throw new Error(`Because of the demand for seats, tickets are available up to ${PUBLIC_MAX_TICKETS} at a time. You are welcome to come back for another pair.`);
     if (early && qty > EARLY_MAX_SEATS) throw new Error(`Early access is for up to ${EARLY_MAX_SEATS} seats, which is one table. Please choose ${EARLY_MAX_SEATS} or fewer.`);
     const { left } = await seatCount(DY);
     if (left < qty) throw new Error(left <= 0 ? 'The dinner is sold out. Close this panel and choose Join the Waiting List, and we will contact you if seats open up.'
@@ -125,7 +130,7 @@ export default async (req) => {
   try {
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
     if (item.early) { const no = await earlyLimit(contactId, item); if (no) return fail(no); }
-    const meta = { item: b.item || b.kind, qty: item.qty, ...(item.early ? { early: true } : {}), ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
+    const meta = { item: b.item || b.kind, qty: item.qty, ...(item.early ? { early: true } : {}), ...(item.hold ? { hold: item.hold } : {}), ...(item.basket ? { basket_id: item.basket } : {}), display_name: clean(b.display_name, 120), guests: clean(b.guests, 1000), name: `${clean(c.first)} ${clean(c.last)}` };
     const [pay] = await db('payments', { method: 'POST', prefer: 'return=representation', body: {
       provider: b.provider === 'paypal' ? 'paypal' : 'stripe', contact_id: contactId, purpose: item.purpose, description: item.description,
       designation: item.designation || '', amount: item.amount, recurring: !!item.recurring, status: 'pending', meta } });
@@ -182,26 +187,29 @@ async function ticketCheck(b) {
   if (!clean(c.first) || !clean(c.last) || !isEmail(email)) return fail('Please enter your first name, last name, and a valid email.');
   if (!clean(c.street) || !clean(c.city) || !clean(c.zip)) return fail('Please enter your mailing address so we can send a thank-you note.');
   let item; try { item = await price(b); } catch (e) { return fail(e.message); }
-  if (!item.early) return fail('Paying by check is part of early access, which has ended. Please pay online.');
+  if (!item.early && !item.hold) return fail('Paying by check is part of early access, which has ended. Please pay online.');
   try {
     const contactId = await upsertContact({ first: c.first, last: c.last, email, phone: c.phone, street: c.street, city: c.city, state: c.state, zip: c.zip, org: c.org, tags: item.tags, source: 'Website checkout' });
-    const no = await earlyLimit(contactId, item); if (no) return fail(no);
+    if (!item.hold) { const no = await earlyLimit(contactId, item); if (no) return fail(no); }
     const name = `${clean(c.first)} ${clean(c.last)}`; const seats = item.qty;
     let names = nameList(clean(b.guests, 1000).replace(/\s*[,;]\s*/g, '\n')).slice(0, seats); if (!names.length && seats === 1) names = [name];
-    const meta = { item: b.item || b.kind, qty: seats, early: true, check: true, guests: clean(b.guests, 1000), name,
+    const meta = { item: b.item || b.kind, qty: seats, ...(item.hold ? { hold: item.hold } : { early: true }), check: true, guests: clean(b.guests, 1000), name,
       guest_token: globalThis.crypto.randomUUID(), guest_names: names.join('\n'), guests_asked_at: new Date().toISOString() };
     await db('payments', { method: 'POST', body: { provider: 'check', contact_id: contactId, purpose: item.purpose, description: item.description, amount: item.amount, status: 'pending', method: 'Check', meta } });
-    const what = item.purpose === 'table' ? 'table of 10' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`; const link = ticketGuestsUrl(meta.guest_token);
+    // The seats are now counted as reserved by check, so the holds behind the link come off the held list.
+    if (item.hold) await releaseHold(item.hold).catch((e) => console.error('release hold', e.message));
+    const plain = !item.hold || item.what === '1 table of 10' || !/table/.test(item.what);   // one table, or seats only
+    const what = !plain ? item.what : item.purpose === 'table' ? 'table of 10' : `${seats} ${seats === 1 ? 'seat' : 'seats'}`; const link = ticketGuestsUrl(meta.guest_token);
     const html = emailShell({ preheader: `Your ${what} is reserved. Here's where to mail your check.`, heading: `Thank you, ${esc(clean(c.first))}!`,
-      bodyHtml: p(`Your <b>${esc(what)}</b> for the ${item.year} Charity Dinner &amp; Auction ${item.purpose === 'table' || seats === 1 ? 'is' : 'are'} reserved. We can't wait to see you.`)
-        + box([['Reserved', esc(item.purpose === 'table' ? 'Table of 10' : `${seats} ${seats === 1 ? 'ticket' : 'tickets'}`)], ['Amount', fmtMoney(item.amount)], ['Pay by', 'Check']])
+      bodyHtml: p(`Your <b>${esc(what)}</b> for the ${item.year} Charity Dinner &amp; Auction ${plain && (item.purpose === 'table' || seats === 1) ? 'is' : 'are'} reserved. We can't wait to see you.`)
+        + box([['Reserved', esc(!plain ? item.what : item.purpose === 'table' ? 'Table of 10' : `${seats} ${seats === 1 ? 'ticket' : 'tickets'}`)], ['Amount', fmtMoney(item.amount)], ['Pay by', 'Check']])
         + p('<b>Please make your check payable to We Are Called to Care, NFP</b> and mail it to:')
         + `<div style="margin:0 0 16px;padding:16px 20px;border-left:4px solid #E2197A;background:#FBF8F4;font-size:16px;line-height:24px;">${CHECK_ADDRESS.map(esc).join('<br>')}</div>`
         + p(`Write "${item.year} Dinner Tickets" in the memo. We'll email your receipt when it arrives.`)
         + (names.length >= seats ? '' : p(`So we can have your seats ready, please tell us who is coming. Add the names you know now and come back to the same link anytime.`) + `<p style="margin:0 0 16px;"><a href="${link}" style="color:#1E5F82;font-weight:700;">Add your guest names</a></p>`),
       reason: "You're receiving this because you reserved seats for the Charity Dinner & Auction on wearecalledtocare.com." });
-    await sendEmail({ to: email, subject: `Your Charity Dinner ${item.purpose === 'table' ? 'table is' : seats === 1 ? 'seat is' : 'seats are'} reserved: mailing your check`, html, template: 'ticket-check', contactId }).catch((e) => console.error('ticket check email', e.message));
-    await alertStaff(`Dinner seats reserved by check: ${name} (${what})`, [`${esc(name)} (${esc(email)}) reserved a <b>${esc(what)}</b> through early access and is mailing a check.`, 'When the check arrives, open the reservation in Tickets &amp; Tables and press Mark Check Received.'], `${SITE_URL()}/admin/?dashboard=1#dinner`, { also: await dinnerAlso() }).catch(() => {});
+    await sendEmail({ to: email, subject: `Your Charity Dinner ${!plain ? 'seats are' : item.purpose === 'table' ? 'table is' : seats === 1 ? 'seat is' : 'seats are'} reserved: mailing your check`, html, template: 'ticket-check', contactId }).catch((e) => console.error('ticket check email', e.message));
+    await alertStaff(`Dinner seats reserved by check: ${name} (${what})`, [`${esc(name)} (${esc(email)}) reserved ${plain && (item.purpose === 'table' || seats === 1) ? 'a ' : ''}<b>${esc(what)}</b> through ${item.hold ? 'their reservation link (seats you were holding)' : 'early access'} and is mailing a check.`, 'When the check arrives, open the reservation in Tickets &amp; Tables and press Mark Check Received.'], `${SITE_URL()}/admin/?dashboard=1#dinner`, { also: await dinnerAlso() }).catch(() => {});
     return json({ ok: true, reserved: true, seats, amount: fmtMoney(item.amount) });
   } catch (e) { console.error('ticket check failed', e.message); return fail('Sorry, we could not reserve your seats just now. Please try again in a few minutes or contact us.', 500); }
 }

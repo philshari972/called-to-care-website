@@ -303,6 +303,31 @@ console.log('dinner tickets: seats, early access, guest names');
     const bad = await st({ action: 'save-seats', total: before.total, holds: [{ name: 'X', kind: 'table', qty: 0 }] }); ok(bad.status === 400 && (await st({ action: 'summary' })).seats.holds.length === 3, 'a hold needs at least one table or seat');
     const cfg = await (await (await import('../functions/config.mjs')).default(new Request('https://x/?early=' + new URL(v.earlyUrl).searchParams.get('early')))).text(); ok(!/Acme Co|Pat Sample/.test(cfg), 'the names on holds never reach the public website');
     h = await st({ action: 'save-seats', total: before.total, held_tables: before.held_tables, held_seats: before.held_seats }); ok(h.seats.held === before.held && !h.seats.holds, 'holds can still be saved as two plain numbers'); }
+  { // a private link for seats that are being held: pay for exactly what is held, then the hold becomes a sale
+    const lib = await import('../functions/_lib.mjs'); const cfg = (await import('../functions/config.mjs')).default; const getCfg = async (code) => (await (await cfg(new Request('https://x/?hold=' + code))).json()).hold;
+    const b0 = (await st({ action: 'summary' })).seats;
+    let h = await st({ action: 'save-seats', total: b0.total + 40, holds: [{ name: 'Hank Held', kind: 'table', qty: 1 }, { name: 'Hank Held', kind: 'seats', qty: 2 }, { name: 'Sponsor Co', kind: 'table', qty: 1, sponsor: true }, { name: 'Cora Check', kind: 'seats', qty: 3 }] });
+    const [t1, s1, sp, c1] = h.seats.holds; const base = h.seats;
+    ok((await st({ action: 'hold-link', ids: [t1.id] }, 'Bearer viewer-jwt')).status === 403 && (await st({ action: 'hold-link', ids: [sp.id] })).status === 400 && (await st({ action: 'hold-link', ids: [] })).status === 400, 'a hold link needs edit access and a hold that is not for a sponsorship');
+    h = await st({ action: 'hold-link', ids: [t1.id, s1.id] }); const hl = h.seats.holds; const url = hl[0].url; const code = new URL(url).searchParams.get('hold');
+    ok(hl[0].link && hl[0].link === hl[1].link && hl[1].url === url && !hl[2].link && !hl[3].link && /^[0-9a-f]{12}-[0-9a-f]{16}$/.test(code) && url.endsWith('#charity-dinner'), 'several holds can be joined on one private link');
+    let g = await getCfg(code); ok(g.what === '1 table of 10 and 2 seats' && g.amount === 1200 && g.seats === 12 && g.name === 'Hank Held', 'the link shows what is held and what it costs');
+    ok((await getCfg(code.slice(0, -1) + (code.endsWith('0') ? '1' : '0'))).gone && (await getCfg('abc')).gone, 'a guessed or altered link shows nothing');
+    const n0 = sent.length; let e = await st({ action: 'hold-email', link: hl[0].link, email: 'Hank@Held.com', first_name: 'Hank' }); const em = sent.slice(n0)[0];
+    ok(e.sentTo === 'hank@held.com' && em.to[0] === 'hank@held.com' && em.html.includes(url.replace(/&/g, '&amp;')) && em.html.includes('1 table of 10 and 2 seats') && em.html.includes('$1,200') && e.seats.holds[0].sent_to === 'hank@held.com' && (await st({ action: 'hold-email', link: hl[0].link, email: 'nope' })).status === 400, 'staff can email the link, and the hold remembers where it went');
+    h = await st({ action: 'save-seats', total: base.total, holds: e.seats.holds.map((x) => ({ id: x.id, name: x.name + (x.id === t1.id ? ' Sr' : ''), kind: x.kind, qty: x.qty, sponsor: x.sponsor })) });
+    ok(h.seats.holds[0].name === 'Hank Held Sr' && h.seats.holds[0].url === url && h.seats.holds[0].sent_to === 'hank@held.com', 'editing the holds keeps their links');
+    const x = await post(checkout, { action: 'start', provider: 'stripe', kind: 'table', item: 'hold', hold: code, contact: who('Hank') }); const xo = await x.json(); const pay = T.payments.find((q) => (q.meta || {}).hold === hl[0].link);
+    ok(x.status === 200 && pay && Number(pay.amount) === 1200 && pay.meta.qty === 12 && pay.purpose === 'table' && /1 table of 10 and 2 seats/.test(pay.description), 'paying through the link charges for exactly what is held, even though tickets are not on public sale');
+    let v2 = await st({ action: 'summary' }); ok(v2.seats.left === base.left && v2.seats.pending === base.pending, 'while they are paying, their seats are not counted twice');
+    const r0 = sent.length; await lib.finalizePayment(pay); v2 = await st({ action: 'summary' }); const rc = sent.slice(r0).find((m) => m.to[0] === 'hank@tix.com');
+    ok(v2.seats.sold === base.sold + 12 && v2.seats.held === base.held - 12 && v2.seats.left === base.left && v2.seats.holds.length === 2 && rc && rc.html.includes('/dinner-guests?t='), 'once paid, the hold becomes a sale and the buyer gets the guest-names link');
+    ok((await getCfg(code)).gone && (await post(checkout, { action: 'start', provider: 'stripe', kind: 'table', item: 'hold', hold: code, contact: who('Hank') })).status === 400, 'a used link stops working');
+    h = await st({ action: 'hold-link', ids: [c1.id] }); const code2 = new URL(h.seats.holds.find((q) => q.id === c1.id).url).searchParams.get('hold');
+    const ck = await post(checkout, { action: 'pledge', kind: 'tickets', item: 'hold', hold: code2, contact: who('Cora') }); const cko = await ck.json(); v2 = await st({ action: 'summary' });
+    ok(cko.ok && cko.reserved && cko.seats === 3 && v2.seats.checks === base.checks + 3 && v2.seats.held === base.held - 15 && v2.seats.left === base.left && sent.some((m) => /reserved by check: Cora Buyer \(3 seats\)/.test(m.subject) && /reservation link/.test(m.html)), 'a held guest can reserve by check through the link; the hold becomes a check reservation');
+    h = await st({ action: 'hold-link', ids: [sp.id] }); const un = await st({ action: 'save-seats', total: b0.total, held_tables: b0.held_tables, held_seats: b0.held_seats });
+    for (const q of T.payments.filter((q) => ['hank@tix.com', 'cora@tix.com'].includes((T.contacts.find((c) => c.id === q.contact_id) || {}).email))) T.payments.splice(T.payments.indexOf(q), 1); }
   { // staff can email another copy of a receipt
     const rc = (await import('../functions/receipt.mjs')).default; const rp = async (id, auth = 'Bearer staff-jwt') => { const x = await rc(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify({ payment_id: id }) })); return { status: x.status, ...(await x.json()) }; };
     const paid = T.payments.find((x) => (x.purpose === 'tickets' || x.purpose === 'table') && x.status === 'succeeded' && x.receipt_no && x.contact_id); const was = paid.receipt_sent_at; const n0 = sent.length;
@@ -334,8 +359,10 @@ console.log('dinner tickets: seats, early access, guest names');
     o = await join({ first_name: 'Tia', last_name: 'Table', email: 'tia@wait.com', want: 'tables', qty: 1 }); ok(o.ok, 'with a few seats left but no full table, someone can wait for a table');
     await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 }); T.dinner_waitlist.length = 0; }
   await st({ action: 'save-seats', total: 320, held_tables: 0, held_seats: 0 }); T.settings.find((x) => x.key === 'tickets_on').value = true;
-  cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); o = await buy('Eve', 'tickets', 12);
-  ok(cfg.ticketsOn && cfg.early === false && typeof cfg.seatsLeft === 'number' && o.ok, 'once tickets open to everyone, no link is needed and the early limit is gone');
+  cfg = await (await config(new Request('https://x/.netlify/functions/config'))).json(); o = await buy('Eve', 'tickets', 2);
+  ok(cfg.ticketsOn && cfg.early === false && typeof cfg.seatsLeft === 'number' && cfg.ticketMax === 2 && o.ok, 'once tickets open to everyone, no link is needed');
+  o = await buy('Eve', 'tickets', 3); const o3 = await buy('Eve', 'table'); const o4 = await buy('Eve', 'tickets', 2);
+  ok(o.status === 400 && /up to 2 at a time/.test(o.error) && o3.status === 400 && /tables are not available/.test(o3.error) && o4.ok, 'the public sale is two tickets an order with no full tables, and someone may come back for another pair');
   T.settings.find((x) => x.key === 'tickets_on').value = false; ['dinner_seats', 'dinner_early_rev'].forEach((k) => { const i = T.settings.findIndex((x) => x.key === k); if (i >= 0) T.settings.splice(i, 1); });
   T.payments.splice(p0); T.contacts.splice(c0); T.attendance.splice(a0); T.sponsorships.splice(T.sponsorships.indexOf(leg), 1); T.sponsorships.splice(T.sponsorships.indexOf(asked), 1);
 }
