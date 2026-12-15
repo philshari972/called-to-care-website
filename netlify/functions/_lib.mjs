@@ -273,13 +273,21 @@ export async function finalizePayment(payment, { method } = {}) {
   }
   const who = [c?.first_name, c?.last_name].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
   const where = [c?.city, c?.state].map((x) => String(x || '').trim()).filter(Boolean).join(', ');
+  // A monthly gift that has come in before is not a new donation: say so, and when it began.
+  let title = `New ${payment.purpose}`; const small = (t) => `<span style="font-size:13px;color:#6b7a8c">${t}</span>`;
   const lines = [esc(payment.description)];
+  if (payment.purpose === 'donation' && payment.recurring) {
+    let first = null;
+    if (payment.contact_id) try { [first] = await db(`payments?contact_id=eq.${payment.contact_id}&purpose=eq.donation&recurring=eq.true&status=eq.succeeded&id=neq.${payment.id}&order=paid_at.asc&limit=1&select=paid_at,created_at`); } catch (e) { console.error('recurring lookup', e.message); }
+    if (first) { title = 'Recurring donation'; lines.unshift(small(`Started ${new Date(first.paid_at || first.created_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'long', year: 'numeric' })}`)); }
+    else { title = 'New monthly donation'; lines.unshift(small('First gift of a new monthly donation')); }
+  }
   if (who) lines.push(`Name: ${esc(who)}`);
   if (String(c?.org || '').trim()) lines.push(`Organization: ${esc(String(c.org).trim())}`);
   if (c?.email) lines.push(`Email: <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
   if (where) lines.push(`Location: ${esc(where)}`);
   const also = ['tickets', 'table', 'sponsorship'].includes(payment.purpose) ? await dinnerAlso() : [];
-  await alertStaff(`New ${payment.purpose}: ${money(payment.amount)}`, lines, `${SITE_URL()}/admin/#payments`, { skip, also }).catch(() => {});
+  await alertStaff(`${title}: ${money(payment.amount)}`, lines, `${SITE_URL()}/admin/#payments`, { skip, also }).catch(() => {});
 }
 
 // A Support Night stays on the website until 5:30 PM Central on the night itself (or its start time, if it starts earlier). After that the next one shows.

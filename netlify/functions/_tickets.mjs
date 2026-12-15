@@ -10,7 +10,13 @@ export const SEATS_KEY = 'dinner_seats', EARLY_REV = 'dinner_early_rev';
 export const EARLY_MAX_SEATS = 10, TABLE_SEATS = 10;
 export const EARLY_CLOSE_AT = Date.parse('2026-12-15T04:00:00Z');   // Dec 14, 10:00 PM Central
 const whole = (v, d = 0) => { const n = v == null || v === '' ? NaN : Math.floor(Number(v)); return Number.isFinite(n) && n >= 0 ? n : d; };
-export const cleanSeats = (s) => ({ total: whole(s && s.total, 320), held_seats: whole(s && s.held_seats), held_tables: whole(s && s.held_tables) });
+// Holds can carry who they are for: [{ id, name, kind: 'table' | 'seats', qty, sponsor, note }]. When that list is there, the
+// two totals are worked out from it, so the names and the numbers can never disagree.
+const txt = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n);
+export const cleanHolds = (list) => (Array.isArray(list) ? list : []).slice(0, 200).map((h) => ({ id: txt(h && h.id, 40) || crypto.randomBytes(6).toString('hex'), name: txt(h && h.name, 120),
+  kind: h && h.kind === 'seats' ? 'seats' : 'table', qty: Math.min(whole(h && h.qty), 500), sponsor: !!(h && h.sponsor), note: txt(h && h.note, 200) })).filter((h) => h.qty > 0);
+export const cleanSeats = (s) => { const holds = s && Array.isArray(s.holds) ? cleanHolds(s.holds) : null; const sum = (k) => holds.filter((h) => h.kind === k).reduce((n, h) => n + h.qty, 0);
+  return { total: whole(s && s.total, 320), held_seats: holds ? sum('seats') : whole(s && s.held_seats), held_tables: holds ? sum('table') : whole(s && s.held_tables), ...(holds ? { holds } : {}) }; };
 export const seatSettings = async () => cleanSeats(await setting(SEATS_KEY, null));
 
 export const earlyKey = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`dinner-early:${rev || 0}`).digest('hex').slice(0, 20);
@@ -46,7 +52,7 @@ export async function seatCount(DY) {
   const pending = [...fresh.values()].reduce((a, b) => a + b, 0);
   const held = s.held_seats + s.held_tables * TABLE_SEATS;
   const left = Math.max(0, s.total - sponsors - sold - checks - manual - held - pending);
-  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, held, sponsors, sold, checks, manual, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + checks + manual + held - s.total) };
+  return { year: DY, total: s.total, held_seats: s.held_seats, held_tables: s.held_tables, holds: s.holds || null, held, sponsors, sold, checks, manual, pending, left, tablesLeft: Math.floor(left / TABLE_SEATS), over: Math.max(0, sponsors + sold + checks + manual + held - s.total) };
 }
 
 // Seats one person already has at this dinner: paid for, or reserved with a check on the way.

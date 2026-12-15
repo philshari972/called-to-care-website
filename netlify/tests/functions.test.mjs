@@ -3,6 +3,11 @@
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 
+// These checks describe the weeks before tickets open (early access running, public sale not yet), so the clock is
+// set to December 8, 2026 and runs forward from there. Without this they would start failing once those dates pass.
+{ const Real = Date, off = Real.parse('2026-12-08T18:00:00Z') - Real.now();
+  globalThis.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); } static now() { return Real.now() + off; } }; }
+
 Object.assign(process.env, {
   SUPABASE_URL: 'https://db.test', SUPABASE_SERVICE_ROLE_KEY: 'svc', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_PUBLISHABLE_KEY: 'pk_test_x',
   STRIPE_WEBHOOK_SECRET: 'whsec_test', PAYPAL_CLIENT_ID: 'pp', PAYPAL_SECRET: 'pps', RESEND_API_KEY: 're_x', SITE_URL: 'https://example.org',
@@ -292,16 +297,22 @@ console.log('dinner tickets: seats, early access, guest names');
   const old = key; v = await st({ action: 'new-link' }); o = await buy('Eve', 'tickets', 1, old); ok(o.status === 400 && new URL(v.earlyUrl).searchParams.get('early') !== old, 'making a new link switches the old one off');
   v = await st({ action: 'summary' }); await st({ action: 'save-seats', total: v.seats.total - v.seats.left, held_tables: 1, held_seats: 2 });
   o = await buy('Eve', 'tickets', 1, new URL(v.earlyUrl).searchParams.get('early')); ok(o.status === 400 && /sold out/.test(o.error), 'when every seat is spoken for, the dinner is sold out');
+  { const before = (await st({ action: 'summary' })).seats;
+    let h = await st({ action: 'save-seats', total: before.total, holds: [{ name: 'Acme Co', kind: 'table', qty: 2, sponsor: true }, { name: ' Pat  Sample ', kind: 'seats', qty: 3 }, { name: '', kind: 'table', qty: 1 }] });
+    ok(h.seats.held_tables === 3 && h.seats.held_seats === 3 && h.seats.held === 33 && h.seats.holds.length === 3 && h.seats.holds[0].sponsor === true && h.seats.holds[1].name === 'Pat Sample' && h.seats.holds[0].id, 'holds can carry who they are for, and the totals come from the list');
+    const bad = await st({ action: 'save-seats', total: before.total, holds: [{ name: 'X', kind: 'table', qty: 0 }] }); ok(bad.status === 400 && (await st({ action: 'summary' })).seats.holds.length === 3, 'a hold needs at least one table or seat');
+    const cfg = await (await (await import('../functions/config.mjs')).default(new Request('https://x/?early=' + new URL(v.earlyUrl).searchParams.get('early')))).text(); ok(!/Acme Co|Pat Sample/.test(cfg), 'the names on holds never reach the public website');
+    h = await st({ action: 'save-seats', total: before.total, held_tables: before.held_tables, held_seats: before.held_seats }); ok(h.seats.held === before.held && !h.seats.holds, 'holds can still be saved as two plain numbers'); }
   { // the waiting list opens by itself when the room is full
     const wl = (await import('../functions/dinner-waitlist.mjs')).default; const ek = new URL(v.earlyUrl).searchParams.get('early');
     const join = async (b) => { const x = await post(wl, { early: ek, t: -5000, ...b }); return { status: x.status, ...(await x.json()) }; };
     const n0 = sent.length;
     o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'Wanda@Wait.com', phone: '6305550100', want: 'tables', qty: 1, note: 'Would take 6 seats' });
     const row = T.dinner_waitlist[0]; const mail = sent.slice(n0);
-    ok(o.ok && o.place === 1 && row.email === 'wanda@wait.com' && row.want === 'tables' && row.qty === 1 && row.status === 'Waiting' && mail.some((m) => [].concat(m.to)[0] === 'wanda@wait.com' && /waiting list/i.test(m.subject) && /1 table of 10/.test(m.html)) && mail.some((m) => /\[Website\] Charity Dinner waiting list: Wanda Waits/.test(m.subject)), 'when the dinner is sold out, someone can join the waiting list; they get a confirmation and staff are told');
+    ok(o.ok && !('place' in o) && !mail.some((m) => /place in line|ahead of you/i.test(m.html)) && row.email === 'wanda@wait.com' && row.want === 'tables' && row.qty === 1 && row.status === 'Waiting' && mail.some((m) => [].concat(m.to)[0] === 'wanda@wait.com' && /waiting list/i.test(m.subject) && /1 table of 10/.test(m.html)) && mail.some((m) => /\[Website\] Charity Dinner waiting list: Wanda Waits/.test(m.subject)), 'when the dinner is sold out, someone can join the waiting list; they get a confirmation and staff are told');
     ok(mail.some((m) => /waiting list: Wanda Waits/.test(m.subject) && [].concat(m.to)[0] === 'wendy@wearecalledtocare.com'), 'Charity Dinner alerts also go to the dinner contact');
-    o = await join({ first_name: 'Walt', last_name: 'Second', email: 'walt@wait.com', want: 'seats', qty: 4 }); ok(o.ok && o.place === 2, 'the waiting list keeps people in the order they joined');
-    o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'wanda@wait.com', want: 'seats', qty: 6 }); ok(o.ok && o.place === 1 && o.updated && T.dinner_waitlist.length === 2 && row.qty === 6 && row.want === 'seats', 'joining again changes the request and keeps the place in line');
+    o = await join({ first_name: 'Walt', last_name: 'Second', email: 'walt@wait.com', want: 'seats', qty: 4 }); ok(o.ok && T.dinner_waitlist[1].email === 'walt@wait.com', 'the waiting list keeps people in the order they joined');
+    o = await join({ first_name: 'Wanda', last_name: 'Waits', email: 'wanda@wait.com', want: 'seats', qty: 6 }); ok(o.ok && o.updated && T.dinner_waitlist[0] === row && T.dinner_waitlist.length === 2 && row.qty === 6 && row.want === 'seats', 'joining again changes the request and keeps the place in line');
     o = await join({ first_name: 'Bot', last_name: 'Bot', email: 'bot@wait.com', want: 'seats', qty: 2, website: 'spam' }); ok(o.ok && T.dinner_waitlist.length === 2, 'a bot filling in the hidden field is not added');
     o = await join({ first_name: 'No', last_name: 'Email', email: 'nope', want: 'seats', qty: 2 }); const o2 = await join({ first_name: 'Too', last_name: 'Many', email: 'many@wait.com', want: 'tables', qty: 40 });
     ok(o.status === 400 && o2.status === 400 && T.dinner_waitlist.length === 2, 'a waiting list request needs a real email and a sensible number');
@@ -400,6 +411,10 @@ ok(r.ok && T.subscriptions.length === 1 && T.contacts.find((c) => c.email === 'c
 const inv = JSON.stringify({ type: 'invoice.paid', data: { object: { id: 'in_2', billing_reason: 'subscription_cycle', parent: { subscription_details: { subscription: 'sub_1' } }, amount_paid: 5000 } } });
 await webhook(new Request('https://x/', { method: 'POST', body: inv, headers: { 'stripe-signature': sig(inv) } }));
 ok(T.payments.some((p) => p.provider_id === 'pi_month2' && p.status === 'succeeded' && p.amount === 50), 'second month recorded and receipted (new Stripe event format)');
+{ const cyId = T.contacts.find((c) => c.email === 'cy@x.com').id; const firstPaid = T.payments.some((p) => p.contact_id === cyId && p.recurring && p.status === 'succeeded' && p.provider_id !== 'pi_month2');
+  if (!firstPaid) { const fp = T.payments.find((p) => p.contact_id === cyId && p.recurring && p.provider_id !== 'pi_month2'); fp.status = 'succeeded'; fp.paid_at = '2026-11-03T15:00:00Z'; T.payments.find((p) => p.provider_id === 'pi_month2').receipt_sent_at = null; const n = sent.length; await (await import('../functions/_lib.mjs')).finalizePayment(T.payments.find((p) => p.provider_id === 'pi_month2')); globalThis.__rec = sent.slice(n); }
+  const mails = globalThis.__rec || sent; const a = mails.find((e) => /^\[Website\] Recurring donation: \$50/.test(e.subject));
+  ok(a && /Started [A-Z][a-z]+ 20\d\d/.test(a.html) && !mails.some((e) => e === a && /New donation/.test(e.html)), 'a monthly gift after the first is announced as a recurring donation, with the month it started'); }
 { const ml = T.donor_letters.find((l) => l.recurring); const { letterKind } = await import('../functions/_letter.mjs');
   const months = (new Date(ml.next_after) - new Date()) / (30.4 * 864e5);
   ok(ml && ml.kind === 'monthly-first' && months > 1.8 && months < 5.2, 'monthly partner gets a letter, next one 2-5 months out');

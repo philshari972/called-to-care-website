@@ -1,6 +1,6 @@
 // Charity Dinner waiting list. It opens by itself the moment the room is full (or has fewer seats than someone wants).
 //   POST { first_name, last_name, email, phone, want: 'seats' | 'tables', qty, note, website (honeypot), t }
-// Saves the request, emails the person a confirmation with their place in line, and alerts staff.
+// Saves the request, emails the person a confirmation, and alerts staff. Their place in line is for staff only: it is never shown to them.
 // The same email joining twice updates their request and keeps their place. Needs dinner-waitlist.sql.
 import { db, json, fail, clean, isEmail, fmtPhone, esc, looksLikeBot, upsertContact, sendEmail, alertStaff, dinnerAlso, emailShell, p, box, ticketsOpen, dinnerYear, SITE_URL } from './_lib.mjs';
 import { seatCount, earlyOk, TABLE_SEATS } from './_tickets.mjs';
@@ -13,7 +13,7 @@ export const waiting = async (year) => db(`dinner_waitlist?year=eq.${year}&statu
 export default async (req) => {
   if (req.method !== 'POST') return fail('Use POST', 405);
   let b; try { b = await req.json(); } catch { return fail('Invalid request'); }
-  if (looksLikeBot(b)) return json({ ok: true, place: 1 });
+  if (looksLikeBot(b)) return json({ ok: true });
   const first = clean(b.first_name, 60), last = clean(b.last_name, 60), email = clean(b.email, 200).toLowerCase(), phone = fmtPhone(b.phone);
   const want = b.want === 'tables' ? 'tables' : 'seats'; const qty = Math.floor(Number(b.qty)); const note = clean(b.note, 600);
   if (!first || !last) return fail('Please give your first and last name.');
@@ -29,15 +29,14 @@ export default async (req) => {
     const body = { first_name: first, last_name: last, phone, want, qty, note, contact_id: contactId, updated_at: new Date().toISOString() };
     if (mine) await db(`dinner_waitlist?id=eq.${mine.id}`, { method: 'PATCH', body });
     else await db('dinner_waitlist', { method: 'POST', body: { ...body, year, email, status: 'Waiting' } });
-    const line = await waiting(year); const place = Math.max(1, line.findIndex((w) => w.email === email) + 1);
-    const ahead = place - 1;
+    const line = await waiting(year);
     await sendEmail({ to: email, contactId, template: 'dinner-waitlist', subject: "You're on the Charity Dinner waiting list",
       html: emailShell({ preheader: `We have you down for ${wantText(row)}.`, heading: `You're on the list, ${esc(first)}.`,
         bodyHtml: p(`The ${year} Charity Dinner &amp; Auction is sold out right now, and we have saved your place on the waiting list.`)
-          + box([['Hoping for', esc(wantText(row))], ['Your place in line', ahead ? `${place} (${ahead} ${ahead === 1 ? 'request' : 'requests'} ahead of you)` : 'First']])
+          + box([['Hoping for', esc(wantText(row))]])
           + p('If seats open up, we will contact you in the order requests came in. There is nothing to pay unless we reach you and you say yes.')
           + p('Need to change your request or come off the list? Just reply to this email.'), reason: "You're receiving this because you joined the Charity Dinner waiting list." }) }).catch((e) => console.error('waitlist email', e.message));
     await alertStaff(`Charity Dinner waiting list: ${first} ${last}`, [`${esc(first)} ${esc(last)} ${mine ? 'updated their request on' : 'joined'} the waiting list, hoping for <b>${esc(wantText(row))}</b>.`, `${esc(email)}${phone ? ' · ' + esc(phone) : ''}`, ...(note ? [`Note: ${esc(note)}`] : []), `${line.length} ${line.length === 1 ? 'request is' : 'requests are'} on the list now.`], `${SITE_URL()}/admin/#dinner`, { also: await dinnerAlso() }).catch((e) => console.error('waitlist alert', e.message));
-    return json({ ok: true, place, updated: !!mine });
+    return json({ ok: true, updated: !!mine });
   } catch (e) { console.error('dinner waitlist', e.message); return fail('We could not save your request just now. Please email donations@wearecalledtocare.com and we will add you by hand.', 500); }
 };

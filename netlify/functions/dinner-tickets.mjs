@@ -1,6 +1,7 @@
 // Tickets & Tables in the admin (needs a staff member with access to Tickets & Tables; changes need edit access):
 //   POST { action: 'summary' }                                     -> seats in the room, sponsors' seats, sold, held back, left; the early-access link for editors
 //   POST { action: 'save-seats', total, held_seats, held_tables }  -> change the room size or the seats held back
+//        or { action: 'save-seats', total, holds: [{ name, kind, qty, sponsor, note }] }: holds with who each is for (the totals come from the list)
 //   POST { action: 'new-link' }                                    -> a new early-access link (the old one stops working at once)
 //   POST { action: 'remind', payment_id }                          -> email that buyer their guest-names link
 //   POST { action: 'save-names', payment_id, names }               -> staff type in guest names for a buyer
@@ -61,7 +62,8 @@ export default async (req) => {
       return json({ ok: true, year, seating: S }); }
     if (lv < 3) return fail('You need edit access to Tickets & Tables.', 403);
     if (b.action === 'save-seats') {
-      const n = (v) => Number(v); if (![b.total, b.held_seats, b.held_tables].every((v) => Number.isInteger(n(v)) && n(v) >= 0 && n(v) <= 5000)) return fail('Please enter whole numbers.');
+      const n = (v) => Number(v); if (Array.isArray(b.holds)) { b.held_seats = 0; b.held_tables = 0; if (b.holds.some((h) => !h || !Number.isInteger(n(h.qty)) || n(h.qty) < 1 || n(h.qty) > 500)) return fail('Each hold needs a whole number of tables or seats.'); }
+      if (![b.total, b.held_seats, b.held_tables].every((v) => Number.isInteger(n(v)) && n(v) >= 0 && n(v) <= 5000)) return fail('Please enter whole numbers.');
       if (n(b.total) < 1) return fail('The room needs at least one seat.');
       await put(SEATS_KEY, cleanSeats(b)); return json(await summary(lv));
     }
