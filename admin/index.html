@@ -1088,7 +1088,7 @@ function tixPanel(r,lv){const edit=lv==='edit',left=r.qty-r.gnames.length;
   <p class="note" style="margin:0">${left>0?`${left} seat${left>1?'s':''} still without a name. `:''}${r.gasked?`Last asked ${fmtDT(r.gasked)}. `:''}${left>0?'A reminder goes out on its own every two weeks until the list is full.':''}</p>
   ${edit?`<div style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn primary" type="button" data-tix="save-names" data-id="${r.id}">Save Names</button>${left>0?`<button class="btn" type="button" data-tix="remind" data-id="${r.id}">Email a Reminder Now</button>`:''}${r.gtoken?`<button class="btn" type="button" data-tix="copy-guest" data-token="${esc(r.gtoken)}">Copy Their Guest Link</button>`:''}</div>`:''}</div>`}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-tix]');if(!b)return;const a=b.dataset.tix;
- if(a==='seats'){tixSeatsForm();return}
+ if(a==='seats'){/* start from what the server has right now, so a hold that was just paid for is not saved back */bbusy(b,true);try{TIX.data=await tixFn({action:'summary'})}catch(x){}bbusy(b,false);tixSeatsForm();return}
  if(a==='hold-copy'){const okc=await copyTxt(b.dataset.url);toast(okc?'Link copied. Paste it into a text or an email.':'Could not copy. '+b.dataset.url,!okc);return}
  if(a==='hold-email'){tixHoldEmail(b);return}
  if(a==='hold-link'){const ids=[...document.querySelectorAll('[data-hold-pick]:checked')].map(x=>x.dataset.holdPick);if(!ids.length){toast('Tick at least one hold first.',true);return}bbusy(b,true);try{TIX.data=await tixFn({action:'hold-link',ids});render();toast(ids.length>1?'One link made for those '+ids.length+' holds':'Link made')}catch(x){toast(x.message,true);bbusy(b,false)}return}

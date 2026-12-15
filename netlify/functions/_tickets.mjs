@@ -19,7 +19,9 @@ export const cleanHolds = (list) => (Array.isArray(list) ? list : []).slice(0, 2
   kind: h && h.kind === 'seats' ? 'seats' : 'table', qty: Math.min(whole(h && h.qty), 500), sponsor: !!(h && h.sponsor), note: txt(h && h.note, 200),
   ...(h && /^[0-9a-f]{12}$/.test(h.link || '') && !h.sponsor ? { link: h.link, ...(txt(h.sent_to, 200) ? { sent_to: txt(h.sent_to, 200), sent_at: txt(h.sent_at, 40) } : {}) } : {}) })).filter((h) => h.qty > 0);
 export const cleanSeats = (s) => { const holds = s && Array.isArray(s.holds) ? cleanHolds(s.holds) : null; const sum = (k) => holds.filter((h) => h.kind === k).reduce((n, h) => n + h.qty, 0);
-  return { total: whole(s && s.total, 320), held_seats: holds ? sum('seats') : whole(s && s.held_seats), held_tables: holds ? sum('table') : whole(s && s.held_tables), ...(holds ? { holds } : {}) }; };
+  return { total: whole(s && s.total, 320), held_seats: holds ? sum('seats') : whole(s && s.held_seats), held_tables: holds ? sum('table') : whole(s && s.held_tables), ...(holds ? { holds } : {}),
+    // Holds that were paid for through their link. An admin page that was opened before the payment still lists them, so a save from that page must not bring them back.
+    ...(holds && s && Array.isArray(s.released) && s.released.length ? { released: s.released.slice(-300).map((x) => txt(x, 40)) } : {}) }; };
 export const seatSettings = async () => cleanSeats(await setting(SEATS_KEY, null));
 
 export const earlyKey = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`dinner-early:${rev || 0}`).digest('hex').slice(0, 20);
@@ -52,7 +54,8 @@ export async function holdGroup(code) {
 // Paid for (or reserved by check): the seats now count as a purchase, so the holds come off the held list.
 export async function releaseHold(link) {
   const s = await seatSettings(); if (!s.holds || !s.holds.some((h) => h.link === link)) return false;
-  await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: SEATS_KEY, value: cleanSeats({ total: s.total, holds: s.holds.filter((h) => h.link !== link) }) } });
+  const gone = s.holds.filter((h) => h.link === link).map((h) => h.id);
+  await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: SEATS_KEY, value: cleanSeats({ total: s.total, holds: s.holds.filter((h) => h.link !== link), released: [...(s.released || []), ...gone] }) } });
   return true;
 }
 

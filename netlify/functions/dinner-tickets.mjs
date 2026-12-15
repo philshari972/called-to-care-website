@@ -67,13 +67,14 @@ export default async (req) => {
       if (![b.total, b.held_seats, b.held_tables].every((v) => Number.isInteger(n(v)) && n(v) >= 0 && n(v) <= 5000)) return fail('Please enter whole numbers.');
       if (n(b.total) < 1) return fail('The room needs at least one seat.');
       // Links, and who they were emailed to, stay with their holds when the list is edited.
-      if (Array.isArray(b.holds)) { const old = new Map(((await seatSettings()).holds || []).map((h) => [h.id, h])); b.holds = b.holds.map((h) => { const o = old.get(h && h.id); return o && o.link ? { ...h, link: o.link, sent_to: o.sent_to, sent_at: o.sent_at } : { ...h, link: undefined }; }); }
+      if (Array.isArray(b.holds)) { const cur = await seatSettings(); const old = new Map((cur.holds || []).map((h) => [h.id, h])); const paid = new Set(cur.released || []);
+        b.released = cur.released; b.holds = b.holds.filter((h) => !(h && paid.has(h.id))).map((h) => { const o = old.get(h && h.id); return o && o.link ? { ...h, link: o.link, sent_to: o.sent_to, sent_at: o.sent_at } : { ...h, link: undefined }; }); }
       await put(SEATS_KEY, cleanSeats(b)); return json(await summary(lv));
     }
     // Private links for held seats. hold-link joins the chosen holds on one new link; hold-unlink switches a link off; hold-email sends it.
     if (b.action === 'hold-link' || b.action === 'hold-unlink' || b.action === 'hold-email') {
       const s = await seatSettings(); if (!s.holds) return fail('Open Seats & Holds and press Save once first, so each hold has its own line.');
-      const save = (holds) => put(SEATS_KEY, cleanSeats({ total: s.total, holds }));
+      const save = (holds) => put(SEATS_KEY, cleanSeats({ total: s.total, holds, released: s.released }));
       if (b.action === 'hold-link') {
         const ids = new Set((Array.isArray(b.ids) ? b.ids : []).map(String)); const pick = s.holds.filter((h) => ids.has(h.id));
         if (!pick.length) return fail('Choose at least one hold.');
