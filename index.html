@@ -8,7 +8,7 @@
 if(d==='2026-12-01'||d==='2026-12-02'||q){var h=document.documentElement;h.classList.add('gt-on');if(d==='2026-12-02')h.classList.add('gt-day2');}}catch(e){}})();
 /* Charity Dinner season: until the dinner (March 13, 2027) the top of the homepage announces the dinner and its tickets.
    Before tickets open it says when they go on sale; once they are open it says they are on sale now. It switches itself off the day after the dinner. */
-(function(){try{var h=document.documentElement;if(!h.classList.contains('gt-on')&&Date.now()<Date.parse('2027-03-14T12:00:00Z'))h.classList.add('dn-on');}catch(e){}})();
+(function(){try{var h=document.documentElement;if(!h.classList.contains('gt-on')&&Date.now()<Date.parse('2027-03-14T12:00:00Z'))h.classList.add('dn-on');if(Date.now()>=Date.parse('2026-12-15T18:00:00Z'))h.classList.add('tickets-on');try{if(localStorage.getItem('c2c-dinner-sold')==='1')h.classList.add('tickets-sold');}catch(e){}}catch(e){}})();
 </script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -623,6 +623,23 @@ html:not(.gt-on) .gt-only{display:none!important}html.gt-on .gt-hide{display:non
 html:not(.dn-on) .dn-only{display:none!important}html.dn-on .dn-hide{display:none!important}
 html.dn-on .hero-line{max-width:19ch}
 @media (max-width:760px){.dn-wide{display:none}html.dn-on .hero-line{max-width:none}.hero-sub{display:none}}
+.hero-cd{display:flex;gap:clamp(14px,2.4vw,30px);margin:2px 0 0;color:#fff;font-variant-numeric:tabular-nums;animation:rise .9s .35s cubic-bezier(.2,.7,.2,1) both}
+.hero-cd span{display:flex;flex-direction:column;align-items:center;font-family:var(--mono);font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.82)}
+.hero-cd b{font-family:var(--serif);font-weight:400;font-size:clamp(2.3rem,4.6vw,3.6rem);line-height:1;letter-spacing:0;color:#fff;min-width:2ch;text-align:center}
+.hero-cd[hidden],.hero-cd span[hidden]{display:none}.hero-cd span[hidden]+span{padding-left:0!important;border-left:0!important}
+.hero-cd span+span{padding-left:clamp(14px,2.4vw,30px);border-left:1px solid rgba(255,255,255,.28)}
+html:not(.tickets-sold) .tix-sold{display:none!important}html.tickets-sold .hero2 .tix-on,html.tickets-sold .hero2 .tix-off,html.tickets-sold .hero2 .tix-open{display:none!important}
+html.tickets-sold.dn-on .hero-line{max-width:17ch}
+/* Charity Dinner page, sold out: the ticket cards give way to one clear invitation to the waiting list, and the section moves to the top of the page. */
+html.tickets-sold #tickets>.wrap.g2{display:none}
+#tixSold{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+#tixSold .sold-lede{max-width:40rem;margin:0;font-size:1.1rem}
+.sold-ways{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:20px;width:100%;max-width:980px;margin-top:18px;align-items:stretch}
+.sold-ways .tier{justify-content:space-between;gap:16px}.sold-ways .tier p{margin:0}
+.sold-ways .sold-main .tier-top .label{font-size:clamp(1.3rem,2.6vw,1.75rem)!important}
+.sold-ways .sold-btn{width:100%;padding:20px 26px;font-size:1rem}
+@media (max-width:760px){.sold-ways{grid-template-columns:1fr}}
+@media (max-width:760px){html.tickets-sold .hero-sub.tix-sold{display:block;font-size:.98rem;text-align:center}.hero2 .hero-in .pills.tix-sold{max-width:100%;justify-content:center;flex-wrap:wrap}.hero-cd{justify-content:center}}
 .hero-sub{max-width:34rem;margin:0;color:#fff;font-size:1.05rem;line-height:1.55;animation:rise .9s .4s cubic-bezier(.2,.7,.2,1) both}
 .hero-badge .core.date{font-family:var(--serif);font-size:1rem;line-height:1;display:grid;place-content:center;justify-items:center;gap:2px}
 .hero-badge .core.date b{font-weight:400;font-size:2.5rem;line-height:.9}
@@ -777,9 +794,13 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
         <p class="hero-line gt-hide dn-hide">Not everyone is called to foster.<br><em class="it c-pinkl">Everyone</em> is called to care.</p>
         <div class="pills gt-hide dn-hide"><a class="pill p-pink" href="#get-involved">Find your place</a><a class="pill p-line c-white" href="#donate">Give today</a></div>
         <p class="hero-line dn-only tix-off">Charity Dinner tickets go on sale <em class="it c-pinkl">December&nbsp;15 at&nbsp;noon.</em></p>
+        <div class="hero-cd dn-only tix-off" data-countdown="2026-12-15T12:00:00-06:00" data-reload="1" role="timer" aria-label="Time until tickets go on sale"><span data-zero-hide><b data-u="d">0</b>days</span><span><b data-u="h">00</b>hours</span><span><b data-u="m">00</b>min</span><span><b data-u="s">00</b>sec</span></div>
         <p class="hero-line dn-only tix-on">Charity Dinner tickets are <em class="it c-pinkl">on&nbsp;sale&nbsp;now.</em></p>
-        <p class="hero-sub dn-only">Join us Saturday, March 13, 2027 at Whitetail Ridge Golf Club in Yorkville: dinner, an auction, and an evening for foster and adoptive families.</p>
-        <div class="pills dn-only"><a class="pill p-pink" href="#charity-dinner" data-anchor="tickets"><span class="tix-off">See the details</span><span class="tix-on">Get your tickets</span></a><a class="pill p-line c-white" href="#charity-dinner" data-anchor="sponsors">Become a sponsor</a></div>
+        <p class="hero-line dn-only tix-sold">Charity Dinner tickets are currently <em class="it c-pinkl">sold&nbsp;out.</em></p>
+        <p class="hero-sub dn-only tix-sold">We do have a waiting list, and a handful of sponsorships that come with seats at the dinner.</p>
+        <div class="pills dn-only tix-sold"><button type="button" class="pill p-pink" id="heroWait">Join the waiting list</button><a class="pill p-line c-white" href="#charity-dinner" data-anchor="sponsors">See sponsorships</a></div>
+        <p class="hero-sub dn-only tix-open">Join us Saturday, March 13, 2027 at Whitetail Ridge Golf Club in Yorkville: dinner, an auction, and an evening for foster and adoptive families.</p>
+        <div class="pills dn-only tix-open"><a class="pill p-pink" href="#charity-dinner" data-anchor="tickets"><span class="tix-off">See the details</span><span class="tix-on">Get your tickets</span></a><a class="pill p-line c-white" href="#charity-dinner" data-anchor="sponsors">Become a sponsor</a></div>
         <p class="hero-line gt-only">Be the <em class="it c-pinkl">shade</em><br>for a foster family.</p>
         <p class="gt-only" style="max-width:34rem;margin:0 0 18px;color:#fff;font-size:1.05rem;line-height:1.55">Our monthly donors are the Shade Project: steady cover for foster and adoptive families, all year long.</p>
         <div class="pills gt-only"><a class="pill p-pink" href="/shade" data-shade>Join the Shade Project</a><a class="pill p-line c-white" href="#donate">Give once</a></div>
@@ -792,6 +813,10 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     <a class="badge hero-badge dn-only tix-off" href="#charity-dinner" data-anchor="tickets" aria-label="Charity Dinner tickets go on sale December 15 at noon">
       <svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp2" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp2">Tickets on sale at noon •</textPath></text></svg>
       <div class="core date c-white" aria-hidden="true"><span>Dec</span><b>15</b></div>
+    </a>
+    <a class="badge hero-badge dn-only tix-sold" href="#charity-dinner" data-anchor="tickets" aria-label="Charity Dinner tickets are sold out. Join the waiting list.">
+      <svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp4" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp4">Sold out • Waiting list open •</textPath></text></svg>
+      <div class="core date c-white" aria-hidden="true"><span>Mar</span><b>13</b></div>
     </a>
     <a class="badge hero-badge dn-only tix-on" href="#charity-dinner" data-anchor="tickets" aria-label="Charity Dinner tickets are on sale now">
       <svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="66" fill="#E2197A"/><defs><path id="bp3" d="M66,66 m-50,0 a50,50 0 1,1 100,0 a50,50 0 1,1 -100,0"/></defs><text fill="#FFFFFF" textLength="312" lengthAdjust="spacing"><textPath href="#bp3">Tickets on sale now • March 13 •</textPath></text></svg>
@@ -1134,6 +1159,15 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   <div class="dinner-band photo has-img" style="--pos:50% 45%"><img src="assets/charity-dinner.jpg" alt="Guests at round tables raising bid paddles during the Called to Care charity auction" width="2200" height="1467"></div>
 
   <section class="b-pink" id="tickets" style="padding-block:72px">
+    <div class="wrap tix-sold" id="tixSold">
+      <span class="label">Tickets</span>
+      <h2 class="d2 c-navy">Tickets are sold out.</h2>
+      <p class="sold-lede">Every seat for March 13 is spoken for, but there are still two ways to join us.</p>
+      <div class="sold-ways">
+        <div class="lab tier sold-main"><div class="tier-top"><span class="label">Join the Waiting List</span></div><p>Tell us how many seats or tables you are hoping for. If seats open up, we will contact you. There is nothing to pay today.</p><button type="button" class="pill p-hot sold-btn" id="tixSoldWait">Join the Waiting List</button></div>
+        <div class="lab tier"><div class="tier-top"><span class="label">Become a Sponsor</span></div><p>A handful of sponsorships are still open, and they come with seats at the dinner.</p><a class="pill p-line" href="#charity-dinner" data-anchor="sponsors" style="color:var(--navy)">See Sponsorships</a></div>
+      </div>
+    </div>
     <div class="wrap g2" style="align-items:center;gap:40px">
       <div class="vstack" style="gap:14px"><span class="label">Tickets</span><h2 class="d2 c-navy">Join us for dinner.</h2><p class="tix-early-on tix-when"><b>Charity Dinner &amp; Auction</b><br>Saturday, March 13, 2027 · Whitetail Ridge Golf Club, Yorkville</p><p>Come for the night, or fill a table with your friends, small group, or coworkers.</p><p class="tix-off"><b>Tickets go on sale December 15 at noon.</b></p><p class="early-note tix-early-on"><b>Early access, with our thanks.</b> You can reserve up to 10 seats, which is one full table, before tickets open to everyone on December 15. Early access ends Monday, December 14 at 10:00 PM.</p><p class="tix-left tix-on" id="tixLeft" role="status" hidden></p></div>
       <div class="g2" style="gap:20px">
@@ -2046,7 +2080,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
   C2C.busy=(btn,on,txt)=>{if(!btn)return;if(on){btn.dataset.txt=btn.textContent;btn.textContent=txt||'Sending…';btn.disabled=true}else{btn.textContent=btn.dataset.txt||btn.textContent;btn.disabled=false}};
   // ?early=<code> is the private early-access link for monthly partners: tickets before they open to everyone.
   const EARLY=(new URLSearchParams(location.search).get('early')||'').slice(0,64);
-  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}const sn=c&&c.supportNights&&c.supportNights[0];if(sn&&sn.starts_at){const d=new Date(sn.starts_at);if(!isNaN(d))paintSN(d);}return C2C.cfg;});
+  C2C.ready=fetch('/.netlify/functions/config'+(EARLY?'?early='+encodeURIComponent(EARLY):'')).then(r=>r.ok?r.json():{}).catch(()=>({})).then(c=>{C2C.cfg=c||{};const h=document.documentElement;if(c&&(c.ticketsOn||c.early))h.classList.add('tickets-on');if(c&&(c.ticketsOn||c.early)&&c.seatsLeft!=null){const sold=c.seatsLeft<=0;h.classList.toggle('tickets-sold',sold);try{sold?localStorage.setItem('c2c-dinner-sold','1'):localStorage.removeItem('c2c-dinner-sold')}catch(e){}}if(c&&c.early){h.classList.add('tix-early');C2C.early=EARLY;}const sn=c&&c.supportNights&&c.supportNights[0];if(sn&&sn.starts_at){const d=new Date(sn.starts_at);if(!isNaN(d))paintSN(d);}return C2C.cfg;});
   // honeypot field on every form (people never see it; bots fill it in)
   document.querySelectorAll('form').forEach(f=>{if(!f.querySelector('.hp'))f.insertAdjacentHTML('beforeend','<input class="hp" name="c2c_hp_x7" tabindex="-1" autocomplete="off" data-lpignore="true" data-1p-ignore aria-hidden="true">')});
   const hp=f=>(f.querySelector('.hp')||{}).value||'';
@@ -2166,7 +2200,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     // Seats left: say so when the room is nearly full. When it is full, the buttons turn into the waiting list.
     C2C.ready.then(c=>{const left=c&&c.seatsLeft; if(left==null) return; const n=$('tixLeft'), tk=document.querySelector('#tickets .pick[data-item="ticket"]'), tb=document.querySelector('#tickets .pick[data-item="table"]');
       const toWait=(b,want)=>{if(!b)return;const w=b.cloneNode(false);w.classList.remove('pick');w.textContent='Join the Waiting List';w.addEventListener('click',()=>C2C.openWaitlist(want,left));b.replaceWith(w);};
-      if(left<=0){toWait(tk,'seats');toWait(tb,'tables'); n.textContent='The dinner is sold out. Join the waiting list and we will contact you if seats open up.'; n.hidden=false; return;}
+      if(left<=0){const ts=$('tickets'),pg=ts&&ts.closest('.page');if(pg&&pg.firstElementChild!==ts){pg.insertBefore(ts,pg.firstElementChild);ts.classList.add('tix-top');}toWait(tk,'seats');toWait(tb,'tables'); n.textContent='The dinner is sold out. Join the waiting list and we will contact you if seats open up.'; n.hidden=false; return;}
       if(left<10&&tb){toWait(tb,'tables');}
       if(left<=40){n.textContent=(left===1?'Only 1 seat left.':`Only ${left} seats left.`)+(left<10?' No full tables are left, but you can join the waiting list for one.':''); n.hidden=false;}
     });
@@ -2174,6 +2208,7 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     (function(){const w=$('waitlist'),wf=$('wlForm'); if(!w||!wf) return; let want='seats';
       const setWant=v=>{want=v;w.querySelectorAll('[data-wlwant]').forEach(b=>b.classList.toggle('on',b.dataset.wlwant===v));$('wlQtyLbl').innerHTML=`How Many <span class="nw">${v==='tables'?'Tables':'Seats'}?<span class="req">*</span></span>`;const q=$('wl-qty');q.max=v==='tables'?10:50;if(v==='tables'&&+q.value>10)q.value=1;};
       const shut=()=>{w.hidden=true;document.body.classList.remove('locked');};
+      ['heroWait','tixSoldWait'].forEach(id=>{const hw=$(id);if(hw)hw.addEventListener('click',()=>C2C.openWaitlist('seats',0));});
       C2C.openWaitlist=(v,left)=>{wf.hidden=false;$('wlDone').hidden=true;$('wlErr').textContent='';$('wl-qty').value=v==='tables'?1:2;setWant(v||'seats');
         $('wlLede').textContent=left>0?`Only ${left} ${left===1?'seat is':'seats are'} open right now. Tell us what you are hoping for, and if more open up we will contact you in the order requests came in. There is nothing to pay today.`:'Every seat is spoken for right now. Tell us what you are hoping for, and if seats open up we will contact you in the order requests came in. There is nothing to pay today.';
         w.hidden=false;document.body.classList.add('locked');setTimeout(()=>$('wl-first').focus(),60);};
@@ -2508,9 +2543,10 @@ html.masq-on #tickets .early-note{border-left-color:#DDB65A}html.masq-on #ticket
     const pad=n=>String(n).padStart(2,'0');
     const tick=()=>{const now=Date.now();els.forEach(el=>{const t=Date.parse(el.dataset.countdown)-now;
       if(el.dataset.short){el.textContent=t<=0?'On sale now':`On sale in ${Math.floor(t/864e5)}d ${Math.floor(t/36e5)%24}h ${pad(Math.floor(t/6e4)%60)}m`;return}
-      if(t<=0){el.hidden=true;return}
+      if(t<=0){if(el.dataset.reload&&el.dataset.ran){delete el.dataset.reload;location.reload()}el.hidden=true;return}
+      el.dataset.ran='1';
       const v={d:Math.floor(t/864e5),h:Math.floor(t/36e5)%24,m:Math.floor(t/6e4)%60,s:Math.floor(t/1e3)%60};
-      el.querySelectorAll('[data-u]').forEach(b=>b.textContent=b.dataset.u==='d'?v.d:pad(v[b.dataset.u]))})};
+      el.querySelectorAll('[data-u]').forEach(b=>{b.textContent=b.dataset.u==='d'?v.d:pad(v[b.dataset.u]);if(b.dataset.u==='d'&&'zeroHide' in b.parentElement.dataset)b.parentElement.hidden=!v.d})})};
     tick();setInterval(tick,1000);})();
 
   // ---- Give online ----
