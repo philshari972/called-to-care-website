@@ -303,6 +303,13 @@ console.log('dinner tickets: seats, early access, guest names');
     const bad = await st({ action: 'save-seats', total: before.total, holds: [{ name: 'X', kind: 'table', qty: 0 }] }); ok(bad.status === 400 && (await st({ action: 'summary' })).seats.holds.length === 3, 'a hold needs at least one table or seat');
     const cfg = await (await (await import('../functions/config.mjs')).default(new Request('https://x/?early=' + new URL(v.earlyUrl).searchParams.get('early')))).text(); ok(!/Acme Co|Pat Sample/.test(cfg), 'the names on holds never reach the public website');
     h = await st({ action: 'save-seats', total: before.total, held_tables: before.held_tables, held_seats: before.held_seats }); ok(h.seats.held === before.held && !h.seats.holds, 'holds can still be saved as two plain numbers'); }
+  { // staff can email another copy of a receipt
+    const rc = (await import('../functions/receipt.mjs')).default; const rp = async (id, auth = 'Bearer staff-jwt') => { const x = await rc(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify({ payment_id: id }) })); return { status: x.status, ...(await x.json()) }; };
+    const paid = T.payments.find((x) => (x.purpose === 'tickets' || x.purpose === 'table') && x.status === 'succeeded' && x.receipt_no && x.contact_id); const was = paid.receipt_sent_at; const n0 = sent.length;
+    let o = await rp(paid.id, 'Bearer viewer-jwt'); ok(o.status === 403 && sent.length === n0, 'sending a receipt again needs edit access');
+    o = await rp(paid.id); const m = sent[sent.length - 1]; const who = T.contacts.find((x) => x.id === paid.contact_id).email;
+    ok(o.ok && o.to === who && sent.length === n0 + 1 && [].concat(m.to)[0] === who && /\(copy\)$/.test(m.subject) && m.html.includes('another copy of your receipt') && m.html.includes(paid.receipt_no) && paid.receipt_sent_at === was && paid.status === 'succeeded', 'staff can email another copy of a receipt; the payment itself is untouched');
+    const pend = T.payments.find((x) => x.status !== 'succeeded'); if (pend) { o = await rp(pend.id); ok(o.status === 400 && sent.length === n0 + 1, 'an unpaid payment has no receipt to send'); } }
   { // the waiting list opens by itself when the room is full
     const wl = (await import('../functions/dinner-waitlist.mjs')).default; const ek = new URL(v.earlyUrl).searchParams.get('early');
     const join = async (b) => { const x = await post(wl, { early: ek, t: -5000, ...b }); return { status: x.status, ...(await x.json()) }; };

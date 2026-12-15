@@ -193,6 +193,40 @@ export async function alertStaff(subject, lines, link, { skip = [], also = [] } 
 
 // ---------- after a payment succeeds (Stripe webhook or PayPal capture) ----------
 // Idempotent: does nothing if this payment was already finalized.
+// The receipt email. finalizePayment sends it once when a payment succeeds; staff can send another copy later (again: true),
+// which is worded as a copy, keeps the original payment date and receipt number, and changes nothing on the payment.
+export async function sendReceipt(payment, { receipt, method, guestLink = null, DY, meta, again = false } = {}) {
+  meta = meta || payment.meta || {}; receipt = receipt || payment.receipt_no || '';
+  DY = DY || Number((String(payment.description || '').match(/^(20\d\d) Charity Dinner/) || [])[1]) || (await dinnerYear());
+  if (again && !guestLink && meta.guest_token && (payment.purpose === 'tickets' || payment.purpose === 'table')) {
+    try { const S = await import('./_sponsor.mjs'); guestLink = { url: S.ticketGuestsUrl(meta.guest_token), have: S.nameList(meta.guest_names).length, seats: Number(meta.qty || (payment.purpose === 'table' ? 10 : 1)) }; } catch (e) { console.error('receipt guests', e.message); }
+  }
+  const c = payment.contact_id ? (await db(`contacts?id=eq.${payment.contact_id}&select=email,first_name,last_name,city,state,org`))[0] : null;
+  if (c?.email) {
+    const org = await setting('org', { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' });
+    const what = payment.description || 'Your gift';
+    const goods = (payment.purpose === 'tickets' || payment.purpose === 'table')
+      ? 'Dinner tickets include a meal; please ask us for the deductible amount for your records.'
+      : 'No goods or services were provided in exchange for this gift.';
+    const html = emailShell({
+      preheader: again ? 'Another copy of your receipt.' : 'Your receipt is inside.',
+      heading: `Thank you, ${esc(c.first_name || 'friend')}.`,
+      bodyHtml: (again ? p('Here is another copy of your receipt, as requested.') : '') + p(meta.basket_id ? 'Thank you for giving an auction basket! Your gift fills the basket for the Charity Dinner auction, and every dollar raised goes to foster and adoptive families.'
+               : payment.purpose === 'donation' ? 'Your gift goes straight to work for foster and adoptive families. We are so grateful you are in this with us.'
+               : payment.purpose === 'sponsorship' ? `Thank you for sponsoring the ${DY} Charity Dinner &amp; Auction. Shari will be in touch about your signage and program listing.`
+               : `You're all set for the ${DY} Charity Dinner &amp; Auction. We can't wait to see you.`)
+        + (guestLink ? (guestLink.have >= guestLink.seats
+            ? p(`We have ${guestLink.seats === 1 ? 'your name' : `all ${guestLink.seats} names`} for your ${guestLink.seats === 1 ? 'seat' : 'seats'}. Need to change one? <a href="${guestLink.url}" style="color:#1E5F82;">Update your guest list</a> anytime.`)
+            : p(`<b>One more thing:</b> please tell us who is sitting in your ${guestLink.seats} seats${guestLink.have ? ` (we have ${guestLink.have} so far)` : ''}. Add the names you know now and come back to the same link anytime to finish. There's no rush.`) + btn(guestLink.have ? 'Finish Your Guest List' : 'Add Your Guest Names', guestLink.url)) : '')
+        + box([['For', esc(what)], ['Amount', money(payment.amount)], ['Date', new Date(again && (payment.paid_at || payment.created_at) || Date.now()).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })], ['Paid with', esc(method || payment.method || payment.provider)], ['Receipt #', esc(receipt)]])
+        + `<p style="margin:0;font-size:12px;line-height:18px;color:${MUTED};">${esc(org.legal_name)} is a 501(c)(3) nonprofit, EIN ${esc(org.ein)}. ${goods} Please keep this receipt for your tax records.</p>`,
+      reason: 'You are receiving this receipt because you made a payment to We Are Called to Care.',
+    });
+    await sendEmail({ to: c.email, subject: again ? 'Your receipt from We Are Called to Care (copy)' : 'Your receipt from We Are Called to Care', html, template: `receipt-${payment.purpose}`, contactId: payment.contact_id });
+    if (!again) await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { receipt_sent_at: new Date().toISOString() } });
+  }
+  return c;
+}
 export async function finalizePayment(payment, { method } = {}) {
   if (!payment || payment.status === 'succeeded' && payment.receipt_sent_at) return;
   const meta = { ...(payment.meta || {}) }; let guestLink = null;
@@ -240,30 +274,7 @@ export async function finalizePayment(payment, { method } = {}) {
     await db(`baskets?id=eq.${meta.basket_id}`, { method: 'PATCH', body: { claimed_at: new Date().toISOString(), claimed_payment: payment.id,
       claimed_contact: payment.contact_id, claimed_name: meta.display_name || '', claim_kind: 'paid', held_until: null, updated_at: new Date().toISOString() } }).catch((e) => console.error('basket', e.message));
   }
-  const c = payment.contact_id ? (await db(`contacts?id=eq.${payment.contact_id}&select=email,first_name,last_name,city,state,org`))[0] : null;
-  if (c?.email) {
-    const org = await setting('org', { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' });
-    const what = payment.description || 'Your gift';
-    const goods = (payment.purpose === 'tickets' || payment.purpose === 'table')
-      ? 'Dinner tickets include a meal; please ask us for the deductible amount for your records.'
-      : 'No goods or services were provided in exchange for this gift.';
-    const html = emailShell({
-      preheader: 'Your receipt is inside.',
-      heading: `Thank you, ${esc(c.first_name || 'friend')}.`,
-      bodyHtml: p(meta.basket_id ? 'Thank you for giving an auction basket! Your gift fills the basket for the Charity Dinner auction, and every dollar raised goes to foster and adoptive families.'
-               : payment.purpose === 'donation' ? 'Your gift goes straight to work for foster and adoptive families. We are so grateful you are in this with us.'
-               : payment.purpose === 'sponsorship' ? `Thank you for sponsoring the ${DY} Charity Dinner &amp; Auction. Shari will be in touch about your signage and program listing.`
-               : `You're all set for the ${DY} Charity Dinner &amp; Auction. We can't wait to see you.`)
-        + (guestLink ? (guestLink.have >= guestLink.seats
-            ? p(`We have ${guestLink.seats === 1 ? 'your name' : `all ${guestLink.seats} names`} for your ${guestLink.seats === 1 ? 'seat' : 'seats'}. Need to change one? <a href="${guestLink.url}" style="color:#1E5F82;">Update your guest list</a> anytime.`)
-            : p(`<b>One more thing:</b> please tell us who is sitting in your ${guestLink.seats} seats${guestLink.have ? ` (we have ${guestLink.have} so far)` : ''}. Add the names you know now and come back to the same link anytime to finish. There's no rush.`) + btn(guestLink.have ? 'Finish Your Guest List' : 'Add Your Guest Names', guestLink.url)) : '')
-        + box([['For', esc(what)], ['Amount', money(payment.amount)], ['Date', new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' })], ['Paid with', esc(method || payment.method || payment.provider)], ['Receipt #', esc(receipt)]])
-        + `<p style="margin:0;font-size:12px;line-height:18px;color:${MUTED};">${esc(org.legal_name)} is a 501(c)(3) nonprofit, EIN ${esc(org.ein)}. ${goods} Please keep this receipt for your tax records.</p>`,
-      reason: 'You are receiving this receipt because you made a payment to We Are Called to Care.',
-    });
-    await sendEmail({ to: c.email, subject: 'Your receipt from We Are Called to Care', html, template: `receipt-${payment.purpose}`, contactId: payment.contact_id });
-    await db(`payments?id=eq.${payment.id}`, { method: 'PATCH', body: { receipt_sent_at: new Date().toISOString() } });
-  }
+  const c = await sendReceipt(payment, { receipt, method, guestLink, DY, meta });
   // Donations and sponsorships: the people who get thank-you letters (Shari) don't also get the plain alert; everyone else still does.
   let skip = [];
   if (payment.purpose === 'donation' || payment.purpose === 'sponsorship') {
