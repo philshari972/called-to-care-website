@@ -343,6 +343,7 @@ td.selc,th.selc{width:36px;padding-right:0}.selc input{width:18px;height:18px;cu
 <script src="email.js?v=8"></script>
 <script src="crew.js?v=2"></script>
 <script src="seating.js?v=3"></script>
+<script src="baskets.js?v=1"></script>
 <script src="board.js?v=6"></script>
 <script>
 (function(){
@@ -410,7 +411,7 @@ const A_TABS={a_items:['Auction Items','Auction','gavel','items'],a_baskets:['Do
   const keep=k=>SECTIONS[k];
   if(DASH){ const n={dashboard:{title:'Overview',group:'Charity Dinner',icon:'grid'},
       sponsors:{...keep('sponsors'),group:'Guests & Sponsors'},dinner:{...keep('dinner'),group:'Guests & Sponsors'},seating:{title:'Seating Chart',group:'Guests & Sponsors',icon:'grid'}};
-    Object.entries(A_TABS).forEach(([k,[t,g,i]])=>{ if(k==='a_live') n.checkin={title:'Check-in & Bidder #s',group:'Night Of',icon:'ticket'}; n[k]={title:t,group:g,icon:i}; });
+    Object.entries(A_TABS).forEach(([k,[t,g,i]])=>{ if(k==='a_live') n.checkin={title:'Check-in & Bidder #s',group:'Night Of',icon:'ticket'}; n[k]={title:t,group:g,icon:i}; if(k==='a_baskets') n.baskets={title:'Basket Tracker',group:'Auction',icon:'grid'}; });
     Object.keys(SECTIONS).forEach(k=>delete SECTIONS[k]); Object.assign(SECTIONS,n);
     document.body.classList.add('dash'); document.title='Charity Dinner Dashboard · We Are Called to Care'; }
   else { const n={}; Object.entries(SECTIONS).forEach(([k,v])=>{ if(['dinner','sponsors','auction'].includes(k)) return; n[k]=v;
@@ -516,7 +517,7 @@ async function start(session){
   $('#li-ask').hidden=false;$('#li-sent').hidden=true;
   $('#li-err').innerHTML=`<b>${esc(session.user.email)}</b> isn't set up for admin access${data===null?'':' right now'}. Ask an Owner to add you under Users &amp; Roles, then sign in again.`;
   await SB.auth.signOut();ME=null;return}
- ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;if(PERMS.dinner)PERMS.seating=PERMS.dinner;
+ ME=data;PERMS={dashboard:'view',...data.perms};if(PERMS.emaillist)PERMS.email=PERMS.newsletter=PERMS.segments=PERMS.emaillist;if(PERMS.volunteers)PERMS.nightcrew=PERMS.volunteers;if(PERMS.dinner)PERMS.seating=PERMS.dinner;if(DASH&&(PERMS.dinner||PERMS.auction))PERMS.baskets=PERMS.dinner||PERMS.auction;
  try{const va=await SB.rpc('is_vote_admin');if(va&&va.data===true)PERMS.boardvote='edit'}catch(e){}   // Board Votes: only people in site.vote_admins; the database enforces it too
    // Send Email follows the Contacts & Email List permission
  if(PERMS.auction||PERMS.dinner) PERMS.checkin=(PERMS.auction==='edit'||PERMS.auction==='clerk'||PERMS.dinner==='edit')?'edit':'view';
@@ -531,7 +532,7 @@ async function start(session){
  if(!hasPw()&&(!later||Date.now()-Number(later)>7*864e5)){try{localStorage.setItem('c2c-pw-later',String(Date.now()))}catch(e){}setTimeout(()=>openPw(true),600)}
 }
 $('#signOut').addEventListener('click',async()=>{await SB.auth.signOut();location.href='/admin/'});
-$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);BOARD.reset();CREW.reset();SEAT.reset();TIX.data=null;await loadAll();renderShell();markNav();render();toast('Up to date')});
+$('#refresh').addEventListener('click',async()=>{Object.keys(LOADED).forEach(k=>delete LOADED[k]);BOARD.reset();CREW.reset();SEAT.reset();BASKETS.reload();TIX.data=null;await loadAll();renderShell();markNav();render();toast('Up to date')});
 
 /* ---------------- loading ---------------- */
 async function q(p){const {data,error}=await p;if(error){console.error(error);toast('Could not load: '+error.message,true);return[]}return data||[]}
@@ -672,7 +673,7 @@ function go(k){if(!PERMS[k])k='dashboard';VIEW=k;Q='';SF='all';closeSide();
 function render(){const c=$('#content');
  if(A_TABS[VIEW]){c.hidden=true;c.innerHTML='';showAuction(A_TABS[VIEW][3]);return}
  c.hidden=false;$('#auwrap').hidden=true;
- const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),seating:()=>SEAT.page(),boardvote:()=>BOARD.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
+ const pages={checkin:checkinPage,dashboard:DASH?dinnerOverview:dashboard,sponsors:sponsorsPage,auction:auctionPage,events:eventsPage,users:usersPage,settings:settingsPage,nightcrew:()=>CREW.page(),seating:()=>SEAT.page(),baskets:()=>BASKETS.page(),boardvote:()=>BOARD.page(),email:()=>EM.page('email'),newsletter:()=>EM.page('nl'),segments:()=>EM.page('seg')};
  c.innerHTML=pages[VIEW]?pages[VIEW]():listPage(VIEW);
  if(VIEW==='email'||VIEW==='newsletter'){EM.thumbs();EM.paint()}}
 
@@ -760,7 +761,7 @@ function dinnerOverview(){
  const tiles=[card('sponsors',`${CUR} Sponsors`,money(com.reduce((a,s)=>a+s.amount,0)),`${com.length} committed`),
    card('dinner','Tickets & Tables',money(sales.reduce((a,r)=>a+r.amount,0)),`${sales.length} purchases`)].join('');
  const go=(k,t,d)=>PERMS[k]?`<a class="kpi" data-go="${k}"><span class="label">${t}</span><span class="sub" style="font-size:.95rem;color:var(--ink)">${d}</span></a>`:'';
- const tools=[go('a_items','Auction Items','Add items, photos and premium Buy It Now; print bid sheets'),go('a_baskets','Donor Baskets','Baskets donors give or claim on the dinner page'),
+ const tools=[go('a_items','Auction Items','Add items, photos and premium Buy It Now; print bid sheets'),go('baskets','Basket Tracker','Who is donating each basket, who is responsible, and what we have collected'),go('a_baskets','Donor Baskets','Baskets donors give or claim on the dinner page'),
    go('a_run','Practice Auction','Run a fake auction and text your group the link'),go('checkin','Check-in & Bidder Numbers','Give guests and couples their bidder numbers as they arrive'),go('a_live','Live Auction','Clerk screen for the auctioneer'),
    go('a_raffles','Raffles & Big Screen','Record winners and reveal them on the LED walls'),go('a_pickup','Pickup','Hand out won items at the end of the night')].join('');
  return`<div class="ph"><div><span class="label">${greet()}</span><h1>Charity Dinner Dashboard</h1><p>Hi, ${esc(first)}. Everything for the ${CUR} Charity Dinner &amp; Auction lives here.</p></div></div>
@@ -1547,6 +1548,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#layer').inne
 window.addEventListener('hashchange',()=>{if(!ME)return;const k=location.hash.slice(1);if(k&&k!==VIEW&&SECTIONS[k])go(k)});
 
 EM.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,get EARLY(){if(PERMS.dinner==='edit'&&!TIX.data&&!TIX.err)tixLoad();return(TIX.data||{}).earlyUrl||''},openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
+BASKETS.init({$,esc,toast,layer,closeLayer,render,ic,download,csvq,get SB(){return SB},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 SEAT.init({$,esc,toast,layer,closeLayer,render,cById:id=>cById(id),get SEATS(){return SEATS},get SB(){return SB},get DIN(){return DIN},get CONTACTS(){return CONTACTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 CREW.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});
 BOARD.init({$,esc,toast,layer,closeLayer,render,fmtD,fmtDT,D,download,csvq,openContact:id=>contactDrawer(id,'emaillist'),reload:async()=>{await loadAll();renderShell();markNav();render()},get SB(){return SB},get ME(){return ME},get CONTACTS(){return CONTACTS},get EVENTS(){return EVENTS},get PERMS(){return PERMS},get VIEW(){return VIEW}});

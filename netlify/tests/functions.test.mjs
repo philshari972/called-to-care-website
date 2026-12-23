@@ -14,7 +14,7 @@ Object.assign(process.env, {
 });
 
 // ---- tiny in-memory PostgREST ----
-const T = { vote_admins: [{ email: 'phil@wearecalledtocare.com' }], vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], dinner_waitlist: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
+const T = { vote_admins: [{ email: 'phil@wearecalledtocare.com' }], vote_files: [], votes: [], vote_ballots: [], vote_secret: [], night_volunteers: [], night_areas: [{ name: 'Babies', sort: 1 }, { name: 'Toddlers', sort: 2 }], night_messages: [], baskets: [], donor_letters: [], contacts: [], submissions: [], payments: [], sponsorships: [], attendance: [], subscriptions: [], email_log: [], email_campaigns: [], email_sends: [], dinner_waitlist: [], basket_extras: [], events: [], settings: [{ key: 'tickets_on', value: false }, { key: 'staff_alert_email', value: ['staff@example.org', 'boss@example.org'] }, { key: 'org', value: { legal_name: 'We Are Called to Care, NFP', ein: '86-2900453' } }] };
 let seq = 1001; const uid = () => crypto.randomUUID();
 function match(row, params) {
   for (const [k, v] of params) {
@@ -27,6 +27,8 @@ function match(row, params) {
     if (op === 'gt' && !(String(cell) > val)) return false;
     if (k === 'or') { if (!v.replace(/^\(|\)$/g, '').split(',').some((c) => { const [ck, ...cr] = c.split('.'); return match(row, [[ck, cr.join('.')]]); })) return false; continue; }
     if (op === 'is' && !(val === 'null' ? cell == null : String(cell) === val)) return false;
+    if (op === 'not' && val === 'is.null' && cell == null) return false;
+    if (op === 'cs' && !val.replace(/^\{|\}$/g, '').split(',').map((x) => x.replace(/^"|"$/g, '')).every((x) => (cell || []).includes(x))) return false;
     if (op === 'lt' && !(cell != null && String(cell) < val)) return false;
     if (op === 'lte' && !(cell != null && String(cell) <= val)) return false;
     if (op === 'in' && !val.replace(/^\(|\)$/g, '').split(',').includes(String(cell))) return false;
@@ -792,4 +794,36 @@ console.log('pages');
   ok(!bad, 'admin/email.js parses');
   let bad2 = ''; try { new vm.Script(fs.readFileSync(new URL('admin/seating.js', root), 'utf8')); } catch (e) { bad2 = e.message; }
   ok(!bad2 && fs.readFileSync(new URL('admin/index.html', root), 'utf8').includes('seating.js?v=3'), 'admin/seating.js parses and is loaded by the admin'); }
+{ // Basket Tracker: website baskets and other baskets in one list, with a committee member and a collected flag, and a Google Sheet feed
+  const bt = (await import('../functions/basket-tracker.mjs')).default;
+  const call = async (b, auth = 'Bearer staff-jwt') => { const x = await bt(new Request('https://x/', { method: 'POST', headers: { authorization: auth }, body: JSON.stringify(b) })); return { status: x.status, ...(await x.json()) }; };
+  const b0 = T.baskets.length, c0 = T.contacts.length;
+  const donor = { id: uid(), first_name: 'Dana', last_name: 'Donor', email: 'dana@x.com', phone: '(630) 555-0101', tags: [] }; T.contacts.push(donor, { id: uid(), first_name: 'Wendy', last_name: 'Chair', email: 'w@x.com', tags: ['Charity Dinner Committee'] }, { id: uid(), first_name: 'Not', last_name: 'OnIt', email: 'n@x.com', tags: ['Volunteer'] });
+  const open = { id: uid(), title: 'Movie Night', description: 'Popcorn', cost: 75, active: true, unlisted: false, sort: 1, claimed_at: null, claim_kind: '', received_at: null, committee_member: '', track_notes: '' };
+  const filled = { id: uid(), title: 'Coffee Basket', description: '', cost: 60, active: true, unlisted: false, sort: 2, claimed_at: '2026-12-08T19:00:00Z', claimed_contact: donor.id, claimed_name: 'The Donors', claim_kind: 'fill', received_at: null, committee_member: '', track_notes: '' };
+  const off = { id: uid(), title: 'Retired', cost: 10, active: false, sort: 3, claimed_at: null };
+  T.baskets.push(open, filled, off);
+  ok((await call({ action: 'list' }, 'Bearer nobody')).status === 403, 'the Basket Tracker needs a staff sign-in');
+  let o = await call({ action: 'list' }, 'Bearer viewer-jwt'); const mine = (r) => r.rows.filter((x) => [open.id, filled.id, off.id].includes(x.id));
+  ok(o.ok && !o.canEdit && mine(o).length === 2 && mine(o)[0].status === 'Not claimed yet' && mine(o)[1].status === 'Claimed: donor is filling it' && mine(o)[1].donor_name === 'Dana Donor' && /dana@x.com/.test(mine(o)[1].donor_contact) && o.committee.includes('Wendy Chair') && !o.committee.includes('Not OnIt'),
+    'it lists the website baskets with who claimed each one, and offers the dinner committee as the people responsible');
+  ok((await call({ action: 'track', id: filled.id, committee_member: 'Wendy Chair' }, 'Bearer viewer-jwt')).status === 403 && filled.committee_member === '', 'changing the tracker needs edit access');
+  o = await call({ action: 'track', id: filled.id, committee_member: 'Wendy Chair', notes: 'Picking up Friday' }); ok(o.ok && filled.committee_member === 'Wendy Chair' && filled.track_notes === 'Picking up Friday' && filled.claimed_at && filled.title === 'Coffee Basket', 'a committee member and a note can be put on a website basket without touching the basket itself');
+  o = await call({ action: 'track', id: filled.id, collected: true }); const when = filled.received_at; const o2 = await call({ action: 'track', id: filled.id, collected: true });
+  ok(o.ok && when && filled.received_at === when && mine(o2)[1].collected, 'a claimed basket can be marked collected (the same flag Donor Baskets shows)');
+  ok((await call({ action: 'track', id: open.id, collected: true })).status === 400 && !open.received_at, 'a basket nobody has claimed cannot be marked collected');
+  o = await call({ action: 'track', id: filled.id, collected: false }); ok(o.ok && filled.received_at === null, 'collected can be undone');
+  ok((await call({ action: 'save', title: '' })).status === 400 && (await call({ action: 'save', title: 'X', est_value: 'lots' })).status === 400, 'another basket needs a name and a sensible value');
+  o = await call({ action: 'save', title: 'Golf Foursome', description: 'Four rounds', donor_name: 'Whitetail Ridge', donor_contact: '630-555-0199', est_value: 400, committee_member: 'Wendy Chair', collected: false, notes: '' });
+  const ex = T.basket_extras[0]; ok(o.ok && ex.title === 'Golf Foursome' && ex.year === o.year && ex.donor_name === 'Whitetail Ridge' && Number(ex.est_value) === 400 && ex.received_at === null && o.rows.some((r) => r.id === ex.id && r.source === 'other' && r.status === 'Committed'), 'a basket that is not on the website can be added');
+  o = await call({ action: 'save', id: ex.id, title: 'Golf Foursome', description: 'Four rounds', donor_name: 'Whitetail Ridge GC', donor_contact: '630-555-0199', est_value: 400, committee_member: 'Wendy Chair', collected: true }); ok(o.ok && ex.donor_name === 'Whitetail Ridge GC' && ex.received_at && T.basket_extras.length === 1, 'and changed, and marked collected');
+  const sh = await call({ action: 'sheet' }); const get = async (u) => { const x = await bt(new Request(u)); return { status: x.status, text: await x.text() }; };
+  const csv = await get(sh.url); const bad = await get(sh.url.replace(/k=.*/, 'k=nope'));
+  ok(sh.ok && csv.status === 200 && bad.status === 404 && /^Basket,List,Status,Donated By/.test(csv.text) && /Coffee Basket,Website list,Claimed: donor is filling it,Dana Donor/.test(csv.text) && /Golf Foursome,Other basket,Committed,Whitetail Ridge GC,630-555-0199,Wendy Chair,Yes,[0-9/]+,400,Four rounds/.test(csv.text) && /Movie Night,Website list,Not claimed yet/.test(csv.text) && !/Retired/.test(csv.text),
+    'the Google Sheet address serves the whole list, and only with its private key');
+  ex.notes = '=HYPERLINK("http://bad")'; ok(/'=HYPERLINK/.test((await get(sh.url)).text), 'text that a spreadsheet would run as a formula is made plain');
+  const nw = await call({ action: 'sheet-new' }); ok(nw.url !== sh.url && (await get(sh.url)).status === 404 && (await get(nw.url)).status === 200, 'a new sheet link switches the old one off');
+  o = await call({ action: 'delete', id: ex.id }); ok(o.ok && T.basket_extras.length === 0 && (await call({ action: 'delete', id: filled.id })).ok && T.baskets.includes(filled), 'another basket can be removed; website baskets are never deleted from here');
+  T.baskets.splice(b0); T.contacts.splice(c0); const i = T.settings.findIndex((x) => x.key === 'basket_sheet_rev'); if (i >= 0) T.settings.splice(i, 1);
+}
 console.log(`\n${pass} checks passed`);
