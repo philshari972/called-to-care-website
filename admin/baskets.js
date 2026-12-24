@@ -48,7 +48,7 @@ const BASKETS = (() => {
     const edit = canEdit(), all = S.data.rows, rows = all.filter(pass).filter(found);
     const claimed = all.filter((r) => r.claimed), got = all.filter((r) => r.collected), web = all.filter((r) => r.source === 'website');
     const n = (f) => all.filter((r) => { const k = S.f; S.f = f; const v = pass(r); S.f = k; return v; }).length;
-    return `${head}${edit ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-bk="sheet">Google Sheet</button><button class="btn" type="button" data-bk="export">Export</button><button class="btn primary" type="button" data-bk="add">Add a Basket</button></div>` : ''}</div>
+    return `${head}${edit ? `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" type="button" data-bk="formlink">Team Form Link</button><button class="btn" type="button" data-bk="sheet">Google Sheet</button><button class="btn" type="button" data-bk="export">Export</button><button class="btn primary" type="button" data-bk="add">Add a Basket</button></div>` : ''}</div>
     <div class="panel" style="padding:16px 18px"><div class="summary">
       <div><b>${all.length}</b><span>Baskets in all</span></div>
       <div><b>${web.filter((r) => r.claimed).length} of ${web.length}</b><span>Website baskets claimed</span></div>
@@ -60,7 +60,7 @@ const BASKETS = (() => {
       <div class="seg" role="group" aria-label="Show">${FILTERS.map(([k, l]) => `<button type="button" class="${S.f === k ? 'on' : ''}" data-bk-f="${k}">${l}${k === 'all' ? '' : ' · ' + n(k)}</button>`).join('')}</div></div>
     <div class="panel"><div class="tablewrap"><table class="bk-table"><thead><tr><th>Basket</th><th>Donated by</th><th>Committee member</th><th>Collected</th><th>Notes</th>${edit ? '<th></th>' : ''}</tr></thead><tbody>
     ${rows.length ? rows.map((r) => `<tr>
-      <td><b>${esc(r.title)}</b> <span class="bk-src ${r.source === 'website' ? 'web' : 'oth'}">${r.source === 'website' ? 'Website' : 'Other'}</span>${r.value != null ? `<span class="sub">${r.source === 'website' ? 'Cost ' : 'Value '}${money(r.value)}</span>` : ''}${r.description ? `<span class="sub">${esc(r.description.length > 90 ? r.description.slice(0, 90) + '…' : r.description)}</span>` : ''}</td>
+      <td><b>${esc(r.title)}</b> <span class="bk-src ${r.source === 'website' ? 'web' : 'oth'}">${r.source === 'website' ? 'Website' : 'Other'}</span>${r.via_form ? '<span class="sub">Added through the team form</span>' : ''}${r.value != null ? `<span class="sub">${r.source === 'website' ? 'Cost ' : 'Value '}${money(r.value)}</span>` : ''}${r.description ? `<span class="sub">${esc(r.description.length > 90 ? r.description.slice(0, 90) + '…' : r.description)}</span>` : ''}</td>
       <td>${r.claimed ? (r.donor_name ? `<b>${esc(r.donor_name)}</b>` : '<span class="note">Name not recorded</span>') + (r.donor_contact ? `<span class="sub">${esc(r.donor_contact)}</span>` : '') + (r.source === 'website' ? `<span class="sub">${r.how === 'fill' ? 'Filling it themselves' : 'Paid for it: we fill it'}</span>` : '') : '<span class="pill s-off">Not claimed yet</span>'}</td>
       <td>${edit ? whoSelect(r) : (r.committee_member ? esc(r.committee_member) : '<span class="note">Nobody yet</span>')}</td>
       <td>${r.claimed ? `<button type="button" class="bk-got${r.collected ? ' on' : ''}" data-bk-got="${r.id}" aria-pressed="${r.collected}" ${edit ? '' : 'disabled'}><i>✓</i>${r.collected ? 'Collected' + (r.collected_at ? ' ' + day(r.collected_at) : '') : 'Not yet'}</button>` : '<span class="note">—</span>'}</td>
@@ -122,6 +122,19 @@ const BASKETS = (() => {
     const nw = $('#bk-newlink'); nw.addEventListener('click', () => { if (!nw.dataset.sure) { nw.dataset.sure = '1'; nw.textContent = 'Sure? Old sheets will stop updating'; return; } sheet('sheet-new').then(() => toast('New link made. Paste the new formula into your sheet.')); });
   }
 
+  // The private link to the form team members use to add their own baskets, with no dashboard login.
+  async function formLink(action) { let o; try { o = await fn({ action: action || 'form-link' }); } catch (x) { toast(x.message, true); return; }
+    X.layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><div class="box" role="dialog" aria-modal="true" aria-label="Team form link" style="max-width:640px">
+      <button class="x" data-close aria-label="Close">×</button>
+      <span class="label" style="color:var(--pink)">Basket Tracker</span><h3>A Form for Your Team</h3>
+      <p class="note">Send this private link to the team members collecting baskets. They fill in a short form for each basket they got donated, and it lands here as an Other basket with their name as the committee member. They do not need a login and cannot see the tracker, the donors or anything else in the dashboard.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" readonly value="${esc(o.url)}" style="flex:1;min-width:220px;font-size:13px" onfocus="this.select()"><button class="btn primary" type="button" id="bk-fcopy">Copy Link</button></div>
+      <p class="note">Anyone who has the link can add a basket, so share it only with your team. You get an email each time one is added. If the link gets out, make a new one and the old one stops working.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between"><button class="btn" data-close>Close</button><button class="btn" type="button" id="bk-fnew">Make a New Private Link</button></div></div></div>`);
+    $('#bk-fcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(o.url); } catch (x) { const i = $('#bk-fcopy').previousElementSibling; i.focus(); i.select(); try { document.execCommand('copy'); } catch (y) {} } toast('Link copied. Paste it into a text or an email.'); });
+    const nw = $('#bk-fnew'); nw.addEventListener('click', () => { if (!nw.dataset.sure) { nw.dataset.sure = '1'; nw.textContent = 'Sure? The old link stops working'; return; } formLink('form-new').then(() => toast('New link made. Send the new one to your team.')); });
+  }
+
   function exportList() { const q = X.csvq, rows = S.data.rows;
     X.download(`baskets-${S.data.year}.csv`, [['Basket', 'List', 'Status', 'Donated By', 'Donor Contact', 'Committee Member', 'Collected', 'Value', "What's In It", 'Notes'],
       ...rows.map((r) => [r.title, r.source === 'website' ? 'Website list' : 'Other basket', r.status, r.donor_name, r.donor_contact, r.committee_member, r.claimed ? (r.collected ? 'Yes' : 'Not yet') : '', r.value == null ? '' : r.value, r.description, r.notes])].map((r) => r.map(q).join(',')).join('\n')); }
@@ -129,7 +142,7 @@ const BASKETS = (() => {
   function init(x) { X = x;
     document.addEventListener('click', (e) => { if (!X || X.VIEW !== 'baskets' || !S.data) return; const t = e.target;
       const f = t.closest('[data-bk-f]'); if (f) { S.f = f.dataset.bkF; return show(); }
-      const a = t.closest('[data-bk]'); if (a) { if (a.dataset.bk === 'add') form(null); if (a.dataset.bk === 'sheet') sheet(); if (a.dataset.bk === 'export') exportList(); return; }
+      const a = t.closest('[data-bk]'); if (a) { if (a.dataset.bk === 'add') form(null); if (a.dataset.bk === 'sheet') sheet(); if (a.dataset.bk === 'formlink') formLink(); if (a.dataset.bk === 'export') exportList(); return; }
       const ed = t.closest('[data-bk-edit]'); if (ed) { const r = row(ed.dataset.bkEdit); if (r) form(r); return; }
       const g = t.closest('[data-bk-got]'); if (g && !g.disabled) { const r = row(g.dataset.bkGot); if (r) track(r, { collected: !r.collected }, r.collected ? 'Marked not collected' : 'Marked collected'); } });
     document.addEventListener('change', (e) => { if (!X || X.VIEW !== 'baskets' || !S.data) return; const s = e.target.closest('[data-bk-who]'); if (!s) return; const r = row(s.dataset.bkWho); if (!r) return;

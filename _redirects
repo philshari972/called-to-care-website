@@ -10,6 +10,7 @@ https://dashboard.wearecalledtocare.com/  https://dashboard.wearecalledtocare.co
 /sponsor-guests  /.netlify/functions/sponsor-guests  200
 # The same page for ticket and table buyers
 /dinner-guests  /.netlify/functions/sponsor-guests  200
+/basket-form  /.netlify/functions/basket-form  200
 # A board member's private voting page
 /vote  /.netlify/functions/board-vote  200
 # Volunteer sign-up for Support Night

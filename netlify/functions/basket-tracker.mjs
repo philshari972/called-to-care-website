@@ -6,6 +6,7 @@
 //   POST { action: 'track', id, committee_member?, collected?, notes? }   -> a website basket's tracking details
 //   POST { action: 'save', id?, title, description, donor_name, donor_contact, est_value, committee_member, collected, notes }  -> another basket
 //   POST { action: 'delete', id }                              -> remove another basket (website baskets are managed under Donor Baskets)
+//   POST { action: 'form-link' } | { action: 'form-new' }      -> the private link to the team form (basket-form.mjs), or a fresh one; the old one stops
 //   POST { action: 'sheet' } | { action: 'sheet-new' }         -> the private address a Google Sheet reads (or a fresh one; the old one stops)
 // A Google Sheet:
 //   GET ?k=<private key>  -> the list as a spreadsheet (CSV). In Google Sheets: =IMPORTDATA("that address") in cell A1.
@@ -13,6 +14,7 @@
 // Needs basket-tracker.sql.
 import crypto from 'node:crypto';
 import { db, json, fail, staffLevel, setting, env, clean, dinnerYear, SITE_URL } from './_lib.mjs';
+import { FORM_REV, formUrl } from './basket-form.mjs';
 
 const REV = 'basket_sheet_rev', COMMITTEE = 'Charity Dinner Committee';
 const keyFor = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`basket-sheet:${rev || 0}`).digest('hex').slice(0, 40);
@@ -40,7 +42,7 @@ export async function trackerRows() {
         notes: b.track_notes || '', listed: !!b.active && !b.unlisted, updated_at: b.updated_at }; }),
     ...extras.map((x) => ({ id: x.id, source: 'other', title: x.title, description: x.description || '', value: x.est_value == null ? null : Number(x.est_value), claimed: true, status: 'Committed',
       how: 'other', donor_name: x.donor_name || '', show_as: '', donor_contact: x.donor_contact || '', committee_member: x.committee_member || '', collected: !!x.received_at, collected_at: x.received_at || null,
-      notes: x.notes || '', listed: false, updated_at: x.updated_at }))];
+      notes: x.notes || '', listed: false, updated_at: x.updated_at, via_form: /^Team form:/.test(x.created_by || '') }))];
   return { year, rows };
 }
 
@@ -82,6 +84,10 @@ export default async (req) => {
       let rev = Number(await setting(REV, 0)) || 0;
       if (b.action === 'sheet-new') { rev += 1; await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: REV, value: rev } }); }
       return json({ ok: true, url: `${SITE_URL()}/.netlify/functions/basket-tracker?k=${keyFor(rev)}` });
+    }
+    if (b.action === 'form-link' || b.action === 'form-new') {
+      if (b.action === 'form-new') await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: FORM_REV, value: (Number(await setting(FORM_REV, 0)) || 0) + 1 } });
+      return json({ ok: true, url: await formUrl() });
     }
     if (b.action === 'track') {
       if (!UUID.test(b.id || '')) return fail('Unknown basket');

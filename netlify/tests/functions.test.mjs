@@ -824,6 +824,23 @@ console.log('pages');
   ex.notes = '=HYPERLINK("http://bad")'; ok(/'=HYPERLINK/.test((await get(sh.url)).text), 'text that a spreadsheet would run as a formula is made plain');
   const nw = await call({ action: 'sheet-new' }); ok(nw.url !== sh.url && (await get(sh.url)).status === 404 && (await get(nw.url)).status === 200, 'a new sheet link switches the old one off');
   o = await call({ action: 'delete', id: ex.id }); ok(o.ok && T.basket_extras.length === 0 && (await call({ action: 'delete', id: filled.id })).ok && T.baskets.includes(filled), 'another basket can be removed; website baskets are never deleted from here');
+  { // the private team form: add a basket with no dashboard login
+    const bf = (await import('../functions/basket-form.mjs')).default; const fl = await call({ action: 'form-link' });
+    const send = async (u, fields) => { const x = await bf(new Request(u, fields ? { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString() } : {})); return { status: x.status, html: await x.text() }; };
+    ok((await call({ action: 'form-link' }, 'Bearer viewer-jwt')).status === 403 && /\/basket-form\?k=[0-9a-f]{32}$/.test(fl.url), 'staff with edit access can get the private team form link');
+    let pg = await send(fl.url); const no = await send(fl.url.replace(/k=.*/, 'k=nope')), none = await send(fl.url.replace(/\?k=.*/, ''));
+    ok(pg.status === 200 && /Add a <i>donated basket<\/i>/.test(pg.html) && /<option value="Wendy Chair">/.test(pg.html) && !/Dana Donor|Coffee Basket|dana@x.com/.test(pg.html) && no.status === 404 && none.status === 404, 'the form opens only with its private code, and shows nothing from the tracker');
+    pg = await send(fl.url, { your_name: 'Terry Team', title: '', donor_name: 'Acme' }); ok(pg.status === 200 && /Please fill in your name/.test(pg.html) && /value="Terry Team"/.test(pg.html) && T.basket_extras.length === 0, 'a missing answer sends them back to the form with what they typed');
+    pg = await send(fl.url, { your_name: 'Terry Team', title: 'Tool Set', donor_name: 'Acme', est_value: 'a lot' }); ok(/estimated value as a number/.test(pg.html) && T.basket_extras.length === 0, 'the value has to be a number');
+    const n0 = sent.length; pg = await send(fl.url, { your_name: 'Terry Team', title: 'Tool <b>Set</b>', description: 'Drill and bits', donor_name: 'Acme Hardware', donor_contact: '630-555-0142', est_value: '$1,250', collected: 'yes', notes: 'In my garage' });
+    const nb = T.basket_extras[0]; const al = sent.slice(n0);
+    ok(pg.status === 200 && /Thank you!/.test(pg.html) && /Tool &lt;b&gt;Set&lt;\/b&gt;/.test(pg.html) && nb.title === 'Tool <b>Set</b>' && nb.committee_member === 'Terry Team' && nb.donor_name === 'Acme Hardware' && Number(nb.est_value) === 1250 && nb.received_at && nb.created_by === 'Team form: Terry Team' && nb.year === o.year,
+      'a team member can add a basket through the form');
+    ok(al.some((m) => /New auction basket: Tool/.test(m.subject) && /Terry Team/.test(m.html)) && al.some((m) => [].concat(m.to)[0] === 'wendy@wearecalledtocare.com'), 'staff and the dinner contact are told about it');
+    const lst = await call({ action: 'list' }); ok(lst.rows.some((r) => r.id === nb.id && r.source === 'other' && r.via_form && r.collected && r.committee_member === 'Terry Team'), 'it shows in the Basket Tracker as an Other basket added through the form');
+    pg = await send(fl.url, { your_name: 'Bot', title: 'Spam', donor_name: 'Spam', website: 'http://x' }); ok(/Thank you!/.test(pg.html) && T.basket_extras.length === 1, 'a bot filling the hidden box adds nothing');
+    const f2 = await call({ action: 'form-new' }); ok(f2.url !== fl.url && (await send(fl.url)).status === 404 && (await send(f2.url)).status === 200, 'a new form link switches the old one off');
+    T.basket_extras.length = 0; const j = T.settings.findIndex((x) => x.key === 'basket_form_rev'); if (j >= 0) T.settings.splice(j, 1); }
   T.baskets.splice(b0); T.contacts.splice(c0); const i = T.settings.findIndex((x) => x.key === 'basket_sheet_rev'); if (i >= 0) T.settings.splice(i, 1);
 }
 console.log(`\n${pass} checks passed`);
