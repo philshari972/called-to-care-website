@@ -6,7 +6,7 @@
 //   POST { action: 'track', id, committee_member?, collected?, notes? }   -> a website basket's tracking details
 //   POST { action: 'save', id?, title, description, donor_name, donor_contact, est_value, committee_member, collected, notes }  -> another basket
 //   POST { action: 'delete', id }                              -> remove another basket (website baskets are managed under Donor Baskets)
-//   POST { action: 'form-link' } | { action: 'form-new' }      -> the private link to the team form (basket-form.mjs), or a fresh one; the old one stops
+//   POST { action: 'form-link' } | { action: 'form-toggle', on }  -> the address of the team form (basket-form.mjs) and whether it is open; or open/close it
 //   POST { action: 'sheet' } | { action: 'sheet-new' }         -> the private address a Google Sheet reads (or a fresh one; the old one stops)
 // A Google Sheet:
 //   GET ?k=<private key>  -> the list as a spreadsheet (CSV). In Google Sheets: =IMPORTDATA("that address") in cell A1.
@@ -14,7 +14,7 @@
 // Needs basket-tracker.sql.
 import crypto from 'node:crypto';
 import { db, json, fail, staffLevel, setting, env, clean, dinnerYear, SITE_URL } from './_lib.mjs';
-import { FORM_REV, formUrl } from './basket-form.mjs';
+import { FORM_ON, formUrl, formOn, oneName } from './basket-form.mjs';
 
 const REV = 'basket_sheet_rev', COMMITTEE = 'Charity Dinner Committee';
 const keyFor = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`basket-sheet:${rev || 0}`).digest('hex').slice(0, 40);
@@ -75,7 +75,7 @@ export default async (req) => {
   const edit = () => lv >= 3;
   try {
     if (b.action === 'list') {
-      const committee = (await db(`contacts?tags=cs.${encodeURIComponent(`{"${COMMITTEE}"}`)}&order=first_name.asc&select=first_name,last_name`)).map(full).filter(Boolean);
+      const committee = (await db(`contacts?tags=cs.${encodeURIComponent(`{"${COMMITTEE}"}`)}&order=first_name.asc&select=first_name,last_name`)).map(full).filter(oneName);
       return json({ ok: true, canEdit: edit(), committee, ...(await trackerRows()) });
     }
     if (!edit()) return fail('You need edit access to change the Basket Tracker.', 403);
@@ -85,9 +85,9 @@ export default async (req) => {
       if (b.action === 'sheet-new') { rev += 1; await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: REV, value: rev } }); }
       return json({ ok: true, url: `${SITE_URL()}/.netlify/functions/basket-tracker?k=${keyFor(rev)}` });
     }
-    if (b.action === 'form-link' || b.action === 'form-new') {
-      if (b.action === 'form-new') await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: FORM_REV, value: (Number(await setting(FORM_REV, 0)) || 0) + 1 } });
-      return json({ ok: true, url: await formUrl() });
+    if (b.action === 'form-link' || b.action === 'form-toggle') {
+      if (b.action === 'form-toggle') await db('settings?on_conflict=key', { method: 'POST', prefer: 'resolution=merge-duplicates', body: { key: FORM_ON, value: !!b.on } });
+      return json({ ok: true, url: formUrl(), on: await formOn() });
     }
     if (b.action === 'track') {
       if (!UUID.test(b.id || '')) return fail('Unknown basket');

@@ -38,8 +38,11 @@ const BASKETS = (() => {
   const found = (r) => { const q = S.q.trim().toLowerCase(); return !q || [r.title, r.donor_name, r.committee_member, r.notes, r.description, r.status].some((v) => String(v || '').toLowerCase().includes(q)); };
 
   // The people who can be responsible: the Charity Dinner Committee segment, plus anyone already named on a basket.
-  function people() { const d = S.data; return [...new Set([...(d.committee || []), ...d.rows.map((r) => r.committee_member).filter(Boolean)])].sort((a, b) => a.localeCompare(b)); }
-  const whoSelect = (r) => `<select class="bk-who${r.committee_member ? '' : ' none'}" data-bk-who="${r.id}" aria-label="Committee member for ${esc(r.title)}"><option value="">Nobody yet</option>${people().map((n) => `<option${n === r.committee_member ? ' selected' : ''}>${esc(n)}</option>`).join('')}<option value="__other">Someone else…</option></select>`;
+  // An entry that lists several people at once ("Donna, Kris, Amanda") is never offered as a choice.
+  const oneName = (n) => !!n && !/[,;&\/]| and /i.test(n);
+  function people() { const d = S.data; return [...new Set([...(d.committee || []), ...d.rows.map((r) => r.committee_member)].filter(oneName))].sort((a, b) => a.localeCompare(b)); }
+  // A basket keeps showing whoever is on it now, even if that entry is not offered to the others.
+  const whoSelect = (r) => `<select class="bk-who${r.committee_member ? '' : ' none'}" data-bk-who="${r.id}" aria-label="Committee member for ${esc(r.title)}"><option value="">Nobody yet</option>${[...new Set([...people(), ...(r.committee_member ? [r.committee_member] : [])])].map((n) => `<option${n === r.committee_member ? ' selected' : ''}>${esc(n)}</option>`).join('')}<option value="__other">Someone else…</option></select>`;
 
   function page() {
     css();
@@ -122,17 +125,17 @@ const BASKETS = (() => {
     const nw = $('#bk-newlink'); nw.addEventListener('click', () => { if (!nw.dataset.sure) { nw.dataset.sure = '1'; nw.textContent = 'Sure? Old sheets will stop updating'; return; } sheet('sheet-new').then(() => toast('New link made. Paste the new formula into your sheet.')); });
   }
 
-  // The private link to the form team members use to add their own baskets, with no dashboard login.
-  async function formLink(action) { let o; try { o = await fn({ action: action || 'form-link' }); } catch (x) { toast(x.message, true); return; }
-    X.layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><div class="box" role="dialog" aria-modal="true" aria-label="Team form link" style="max-width:640px">
+  // The simple address of the form team members use to add their own baskets, with no dashboard login. Staff can turn it off.
+  async function formLink(body) { let o; try { o = await fn(body || { action: 'form-link' }); } catch (x) { toast(x.message, true); return; }
+    X.layer(`<div class="modal"><button class="scrim" data-close aria-label="Close"></button><div class="box" role="dialog" aria-modal="true" aria-label="Team form" style="max-width:640px">
       <button class="x" data-close aria-label="Close">×</button>
       <span class="label" style="color:var(--pink)">Basket Tracker</span><h3>A Form for Your Team</h3>
-      <p class="note">Send this private link to the team members collecting baskets. They fill in a short form for each basket they got donated, and it lands here as an Other basket with their name as the committee member. They do not need a login and cannot see the tracker, the donors or anything else in the dashboard.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" readonly value="${esc(o.url)}" style="flex:1;min-width:220px;font-size:13px" onfocus="this.select()"><button class="btn primary" type="button" id="bk-fcopy">Copy Link</button></div>
-      <p class="note">Anyone who has the link can add a basket, so share it only with your team. You get an email each time one is added. If the link gets out, make a new one and the old one stops working.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between"><button class="btn" data-close>Close</button><button class="btn" type="button" id="bk-fnew">Make a New Private Link</button></div></div></div>`);
-    $('#bk-fcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(o.url); } catch (x) { const i = $('#bk-fcopy').previousElementSibling; i.focus(); i.select(); try { document.execCommand('copy'); } catch (y) {} } toast('Link copied. Paste it into a text or an email.'); });
-    const nw = $('#bk-fnew'); nw.addEventListener('click', () => { if (!nw.dataset.sure) { nw.dataset.sure = '1'; nw.textContent = 'Sure? The old link stops working'; return; } formLink('form-new').then(() => toast('New link made. Send the new one to your team.')); });
+      <p class="note">Send this address to the team members collecting baskets. They fill in a short form for each basket they got donated, and it lands here as an Other basket with their name as the committee member. They do not need a login and cannot see the tracker, the donors or anything else in the dashboard.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input class="input" readonly value="${esc(o.url.replace(/^https?:\/\//, ''))}" style="flex:1;min-width:220px" onfocus="this.select()"><button class="btn primary" type="button" id="bk-fcopy">Copy</button></div>
+      <p class="note" style="margin-bottom:0"><b>The form is ${o.on ? 'open' : 'closed'}.</b> ${o.on ? 'Anyone who knows the address can add a basket, and you get an email each time one is added. Turn it off when the team is done, or if you start seeing baskets you do not recognize.' : 'Nobody can add a basket through it until you turn it back on.'}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between"><button class="btn" data-close>Close</button><button class="btn" type="button" id="bk-ftoggle">${o.on ? 'Turn the Form Off' : 'Turn the Form On'}</button></div></div></div>`);
+    $('#bk-fcopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(o.url); } catch (x) { const i = $('#bk-fcopy').previousElementSibling; i.focus(); i.select(); try { document.execCommand('copy'); } catch (y) {} } toast('Copied. Paste it into a text or an email.'); });
+    $('#bk-ftoggle').addEventListener('click', () => formLink({ action: 'form-toggle', on: !o.on }).then(() => toast(o.on ? 'The team form is off' : 'The team form is on')));
   }
 
   function exportList() { const q = X.csvq, rows = S.data.rows;

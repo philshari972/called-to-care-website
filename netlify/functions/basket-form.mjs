@@ -1,19 +1,18 @@
-// The private page team members use to add a basket they got donated, without a dashboard login:
-//   wearecalledtocare.com/basket-form?k=<private code>
+// The page team members use to add a basket they got donated, without a dashboard login:
+//   wearecalledtocare.com/basketform
 //   GET  -> a short form
 //   POST -> adds the basket to the Basket Tracker (as an "Other" basket), lets staff know, and offers to add another
-// The code is worked out from the database secret plus a counter (basket_form_rev), so nothing private is stored and staff can
-// switch an old link off from the Basket Tracker. A wrong or missing code shows nothing useful. The page only adds: it never
-// shows the list, donors or anything else from the tracker.
-import crypto from 'node:crypto';
-import { db, esc, clean, setting, env, alertStaff, dinnerAlso, dinnerYear, SITE_URL } from './_lib.mjs';
+// The address is simple on purpose, so it is easy to text to the team. It is not linked from anywhere and search engines are told
+// to stay away. Staff can turn the form off (and back on) from the Basket Tracker: setting basket_form_on, on unless switched off.
+// The page only adds: it never shows the list, donors or anything else from the tracker.
+import { db, esc, clean, setting, alertStaff, dinnerAlso, dinnerYear, SITE_URL } from './_lib.mjs';
 
-export const FORM_REV = 'basket_form_rev';
+export const FORM_ON = 'basket_form_on';
 const COMMITTEE = 'Charity Dinner Committee';
-export const formKey = (rev) => crypto.createHmac('sha256', env('SUPABASE_SERVICE_ROLE_KEY') || '').update(`basket-form:${rev || 0}`).digest('hex').slice(0, 32);
-export const formUrl = async () => `${SITE_URL()}/basket-form?k=${formKey(await setting(FORM_REV, 0))}`;
-const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-const keyOk = async (k) => !!k && !!env('SUPABASE_SERVICE_ROLE_KEY') && same(k, formKey(await setting(FORM_REV, 0)));
+export const formUrl = () => `${SITE_URL()}/basketform`;
+export const formOn = async () => (await setting(FORM_ON, true)) !== false;
+// Names offered in the "Your name" list: one person each. An entry that lists several people ("Donna, Kris, Amanda") is left out.
+export const oneName = (n) => !!n && !/[,;&\/]| and /i.test(n);
 
 const page = (title, body, status = 200) => new Response(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
 <title>${title} · We Are Called to Care</title>
@@ -37,14 +36,14 @@ button,.btn{font:inherit;font-weight:700;border:0;border-radius:999px;padding:15
 <body><main><header><img src="${SITE_URL()}/assets/logo-white.png" alt="We Are Called to Care" width="778" height="189"></header><section>${body}</section></main></body></html>`,
   { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer' } });
 
-const notFound = () => page('Link not found', `<h1>This link didn't work.</h1><p>The link may be incomplete, or it may have been replaced with a new one. Ask the person who sent it to you for the current link.</p>`, 404);
+const closed = () => page('Form closed', `<h1>This form is closed right now.</h1><p>We are not taking new baskets through this page at the moment. If you have a basket to add, tell the person who sent you this link.</p>`, 404);
 
-function form(k, year, people, v = {}, error = '') {
+function form(year, people, v = {}, error = '') {
   const val = (n) => esc(v[n] || '');
   return page('Add a Donated Basket', `<p class="eyebrow">${year} Charity Dinner &amp; Auction</p><h1>Add a <i>donated basket</i></h1>
 <p>Got a basket or item donated for the auction? Tell us about it here and it goes straight onto the committee's basket list. Fill this out once for each basket.</p>
 ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
-<form method="post" action="/basket-form?k=${esc(k)}">
+<form method="post" action="/basketform">
   <label for="bf-you"><span>Your name <span class="req">*</span></span><input id="bf-you" name="your_name" list="bf-people" required maxlength="120" autocomplete="name" value="${val('your_name')}"><datalist id="bf-people">${people.map((n) => `<option value="${esc(n)}">`).join('')}</datalist></label>
   <label for="bf-title"><span>Basket or item <span class="req">*</span></span><small>A short name, like "Golf Foursome" or "Coffee Lovers Basket".</small><input id="bf-title" name="title" required maxlength="120" value="${val('title')}"></label>
   <label for="bf-desc">What is in it<textarea id="bf-desc" name="description" maxlength="2000">${val('description')}</textarea></label>
@@ -63,21 +62,20 @@ ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 }
 
 export default async (req) => {
-  const url = new URL(req.url); const k = (url.searchParams.get('k') || '').slice(0, 64);
   try {
-    if (!(await keyOk(k))) return notFound();
+    if (!(await formOn())) return closed();
     const year = await dinnerYear();
-    const people = (await db(`contacts?tags=cs.${encodeURIComponent(`{"${COMMITTEE}"}`)}&order=first_name.asc&select=first_name,last_name`).catch(() => [])).map((c) => [c.first_name, c.last_name].filter(Boolean).join(' ')).filter(Boolean);
-    if (req.method === 'GET') return form(k, year, people);
+    const people = (await db(`contacts?tags=cs.${encodeURIComponent(`{"${COMMITTEE}"}`)}&order=first_name.asc&select=first_name,last_name`).catch(() => [])).map((c) => [c.first_name, c.last_name].filter(Boolean).join(' ')).filter(oneName);
+    if (req.method === 'GET') return form(year, people);
     if (req.method !== 'POST') return page('Not available', '<h1>Not available.</h1>', 405);
     const fd = await req.formData(); const v = Object.fromEntries(['your_name', 'title', 'description', 'donor_name', 'donor_contact', 'est_value', 'collected', 'notes', 'website'].map((n) => [n, String(fd.get(n) || '').trim()]));
     const added = (title) => page('Basket added', `<p class="eyebrow">${year} Charity Dinner &amp; Auction</p><h1>Thank you!</h1><p class="ok">"${esc(title)}" is on the basket list.</p>
-<p>The committee can see it now. If anything changes, let the person who sent you this link know and they will update it.</p><p><a class="btn" href="/basket-form?k=${esc(k)}">Add Another Basket</a></p>`);
+<p>The committee can see it now. If anything changes, let the person who sent you this link know and they will update it.</p><p><a class="btn" href="/basketform">Add Another Basket</a></p>`);
     if (v.website) return added(clean(v.title, 120) || 'Your basket');   // a bot filled the hidden box
     const you = clean(v.your_name, 120), title = clean(v.title, 120), donor = clean(v.donor_name, 160);
-    if (!you || !title || !donor) return form(k, year, people, v, 'Please fill in your name, the basket, and who donated it.');
+    if (!you || !title || !donor) return form(year, people, v, 'Please fill in your name, the basket, and who donated it.');
     const raw = v.est_value.replace(/[$,\s]/g, ''); const value = raw === '' ? null : Number(raw);
-    if (value != null && !(value >= 0 && value <= 100000)) return form(k, year, people, v, 'Please enter the estimated value as a number, like 150, or leave it blank.');
+    if (value != null && !(value >= 0 && value <= 100000)) return form(year, people, v, 'Please enter the estimated value as a number, like 150, or leave it blank.');
     const now = new Date().toISOString(); const got = v.collected === 'yes';
     await db('basket_extras', { method: 'POST', body: { year, title, description: clean(v.description, 2000), donor_name: donor, donor_contact: clean(v.donor_contact, 200), est_value: value == null ? null : Math.round(value * 100) / 100,
       committee_member: you, received_at: got ? now : null, notes: clean(v.notes, 1000), created_by: `Team form: ${you}`, updated_at: now } });
